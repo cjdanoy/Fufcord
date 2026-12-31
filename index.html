@@ -354,7 +354,6 @@
     <input id="roomIn" maxlength="40" required autocomplete="off" placeholder="something only you two know">
     <label class="keep"><input type="checkbox" id="keepIn" checked> Keep this lobby in my list</label>
     <button class="on" type="submit">Join</button>
-    <button class="installBtn" type="button" hidden>Install as desktop app</button>
     <a class="dl dlBtn" href="https://github.com/cjdanoy/Fufcord/releases/latest/download/Fufcord-Setup.exe" title="Starts downloading Fufcord-Setup.exe straight away">⬇ Download the Windows app (.exe)</a>
     <a class="dl dlBtn" href="https://github.com/cjdanoy/Fufcord/releases/download/android/Fufcord.apk" title="Starts downloading Fufcord.apk">⬇ Download the Android app (.apk)</a>
     <div class="verline" id="joinVer"></div>
@@ -380,7 +379,6 @@
       <button id="themeTog" class="small" type="button">Night</button>
       <button id="navTog" class="small" type="button" aria-pressed="true">Tabs</button>
       <button id="chatTog" class="small" type="button" aria-pressed="true">Chat</button>
-      <button class="installBtn small" type="button" hidden>Install app</button>
       <span id="ver"></span>
     </span>
   </header>
@@ -567,7 +565,7 @@
 "use strict";
 const $ = id => document.getElementById(id);
 const PREFIX = "fufcord-v1-";
-const VERSION = "2.7.0";
+const VERSION = "2.8.0";
 const APK_DOWNLOAD = "https://github.com/cjdanoy/Fufcord/releases/download/android/Fufcord.apk";
 const APP_DOWNLOAD = "https://github.com/cjdanoy/Fufcord/releases/latest/download/Fufcord-Setup.exe";   // keep in step with version.json
 
@@ -1132,19 +1130,6 @@ $("joinForm").addEventListener("submit", async ev => {
 document.querySelectorAll("nav .navItem[data-view]").forEach(b => b.addEventListener("click", () => setView(b.dataset.view)));
 $("addChBtn").addEventListener("click", () => editChannel(null));
 
-/* install as a desktop app (Chrome / Edge) */
-let deferredInstall = null;
-window.addEventListener("beforeinstallprompt", e => {
-  e.preventDefault(); deferredInstall = e;
-  document.querySelectorAll(".installBtn").forEach(b => b.hidden = false);
-});
-document.querySelectorAll(".installBtn").forEach(b => b.addEventListener("click", async () => {
-  if (!deferredInstall) return;
-  deferredInstall.prompt();
-  try { await deferredInstall.userChoice; } catch (e) {}
-  deferredInstall = null;
-  document.querySelectorAll(".installBtn").forEach(x => x.hidden = true);
-}));
 if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(() => {});
 
 /* =====================================================================
@@ -1903,6 +1888,72 @@ function hideRemoteScreen() {
   $("liveTag").hidden = true;
 }
 
+/* Computer sound, the reliable way. Inside the Windows app a small helper captures what the PC
+   is playing (minus Fufcord itself, so nobody hears their own voice back) and streams it here;
+   this turns that stream into an audio track that rides along with the screen share. */
+const PCM_WORKLET = `
+class FufPcm extends AudioWorkletProcessor {
+  constructor() {
+    super();
+    this.q = []; this.off = 0; this.frames = 0;
+    this.port.onmessage = e => {
+      const u = e.data;
+      if (!u || !u.byteLength) return;
+      const i16 = new Int16Array(u.buffer, u.byteOffset, u.byteLength >> 1);
+      const f = new Float32Array(i16.length);
+      for (let k = 0; k < f.length; k++) f[k] = i16[k] / 32768;
+      this.q.push(f); this.frames += f.length / 2;
+      const max = sampleRate * 0.25;                 // never fall more than a quarter second behind
+      while (this.frames > max && this.q.length > 1) { const d = this.q.shift(); this.frames -= (d.length - this.off) / 2; this.off = 0; }
+    };
+  }
+  process(inputs, outputs) {
+    const L = outputs[0][0], R = outputs[0][1] || outputs[0][0];
+    let i = 0;
+    while (i < L.length && this.q.length) {
+      const c = this.q[0];
+      while (i < L.length && this.off < c.length) { L[i] = c[this.off++]; R[i] = c[this.off++]; i++; this.frames--; }
+      if (this.off >= c.length) { this.q.shift(); this.off = 0; }
+    }
+    return true;
+  }
+}
+registerProcessor("fuf-pcm", FufPcm);`;
+let sysAudio = null;                   // { ctx, node } while computer sound is being sent
+const hasSoundHelper = () => !!(window.fufDesktop && window.fufDesktop.sysAudio);
+async function startSysAudio() {       // resolves to an audio track, or throws with a readable reason
+  const info = await window.fufDesktop.sysAudio.start();
+  if (!info || info.error || !info.rate) throw new Error((info && info.error) || "the sound helper gave no answer");
+  let ctx = null;
+  try {
+    ctx = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: info.rate, latencyHint: "interactive" });
+    const url = URL.createObjectURL(new Blob([PCM_WORKLET], { type: "application/javascript" }));
+    await ctx.audioWorklet.addModule(url);
+    URL.revokeObjectURL(url);
+    const node = new AudioWorkletNode(ctx, "fuf-pcm", { numberOfInputs: 0, numberOfOutputs: 1, outputChannelCount: [2] });
+    const dest = ctx.createMediaStreamDestination();
+    node.connect(dest);
+    if (ctx.state === "suspended") await ctx.resume();
+    sysAudio = { ctx, node };
+    if (info.mode === 2) sys("Sharing computer sound in compatibility mode. This Windows version can't leave Fufcord's own audio out, so the others may hear themselves a little.");
+    return dest.stream.getAudioTracks()[0];
+  } catch (e) {
+    try { window.fufDesktop.sysAudio.stop(); } catch (e2) {}
+    if (ctx) { try { ctx.close(); } catch (e2) {} }
+    throw e;
+  }
+}
+function stopSysAudio() {
+  if (!sysAudio) return;
+  const s = sysAudio; sysAudio = null;
+  try { window.fufDesktop.sysAudio.stop(); } catch (e) {}
+  try { s.node.disconnect(); s.ctx.close(); } catch (e) {}
+}
+if (hasSoundHelper()) {
+  window.fufDesktop.sysAudio.onData(bytes => { if (sysAudio) sysAudio.node.port.postMessage(bytes); });
+  window.fufDesktop.sysAudio.onEnd(why => { if (sysAudio) { stopSysAudio(); sys("Computer sound stopped" + (why ? " (" + why + ")" : "") + ". Your screen is still being shared; stop and restart the share to bring the sound back."); } });
+}
+
 function modeFps() { return $("modeSel").value === "code" ? 30 : 60; }
 async function toggleShare() {
   if (screenStream) { stopShare(); return; }
@@ -1914,13 +1965,18 @@ async function toggleShare() {
   const why = e => (e && (e.name + ": " + e.message)) || "unknown error";
   const snd = $("shareSnd").value || "sys";
   let s;
-  if (snd === "sys") {
+  if (snd === "sys" && hasSoundHelper()) {
+    try { s = await grab(false); }
+    catch (e) { if (!cancelled(e)) sys("Screen share failed: " + why(e)); return; }
+    try { s.addTrack(await startSysAudio()); }
+    catch (e) { sys("Couldn't capture computer sound (" + ((e && e.message) || e) + "). Sharing the picture only."); }
+  } else if (snd === "sys") {
     try { s = await grab(true); }
     catch (e) {
       if (cancelled(e)) return;
       // Capturing computer sound fails with some audio drivers (USB interfaces and headsets are a known case),
       // and that kills the whole share. Try again with the picture only.
-      sys("Couldn't capture computer sound (" + why(e) + "). Sharing the picture only. To send audio anyway, set \"Share sound\" in the bottom bar to an input that carries your PC audio (your interface's Loopback input, Stereo Mix, or a virtual cable).");
+      sys("Couldn't capture computer sound (" + why(e) + "). Sharing the picture only." + (window.fufDesktop ? " The newest Windows app fixes this: use the \"New Windows app\" button up top." : " The Fufcord Windows app can capture it where the browser can't."));
       try { s = await grab(false); }
       catch (e2) { if (!cancelled(e2)) sys("Screen share failed: " + why(e2)); return; }
     }
@@ -1947,6 +2003,7 @@ async function toggleShare() {
 }
 function stopShare() {
   if (!screenStream) return;
+  stopSysAudio();
   screenStream.getTracks().forEach(t => t.stop());
   screenStream = null;
   links.forEach(l => { if (l.screen) { try { l.screen.close(); } catch (e) {} l.screen = null; } });
