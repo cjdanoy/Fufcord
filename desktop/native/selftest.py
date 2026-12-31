@@ -9,7 +9,7 @@ EXE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fufaudio.exe")
 TONE = os.path.abspath("tone.wav")
 w = wave.open(TONE, "wb"); w.setnchannels(2); w.setsampwidth(2); w.setframerate(48000)
 frames = bytearray()
-for i in range(48000 * 25):
+for i in range(48000 * 90):
     v = int(12000 * math.sin(2 * math.pi * 440 * i / 48000)); frames += struct.pack("<hh", v, v)
 w.writeframes(bytes(frames)); w.close()
 
@@ -40,6 +40,21 @@ def capture(label, args, secs=3.0):
 a = capture("hears_others", [str(bystander.pid)])
 b = capture("excludes_player", [str(player.pid)])
 c = capture("device_fallback", ["--device"])
+
+# 4. the real packaged app: can Fufcord.exe itself find, launch and hear the helper?
+app_ok = None
+APP = os.environ.get("FUF_APP_EXE", "")
+if APP and os.path.exists(APP):
+    import json
+    report = os.path.abspath("app-selftest.json")
+    env = dict(os.environ, FUF_SELFTEST_OUT=report)
+    try:
+        code = subprocess.run([APP, "--selftest-audio", "--disable-gpu"], env=env, timeout=60).returncode
+    except Exception as e:
+        code = "did not finish: %s" % e
+    res = json.load(open(report)) if os.path.exists(report) else {}
+    print({"label": "packaged_app", "exit": code, **res}, flush=True)
+    app_ok = bool(res.get("exists") and res.get("header") and res.get("mode") == 1 and res.get("peak", 0) > 2000)
 player.kill(); bystander.kill()
 
 ok1 = a["mode"] == 1 and a["peak"] > 2000
@@ -48,4 +63,6 @@ ok3 = c["mode"] == 2 and c["peak"] > 2000
 print("RESULT process-loopback hears system audio: %s" % ("PASS" if ok1 else "FAIL"))
 print("RESULT process-loopback leaves out its target app: %s" % ("PASS" if ok2 else "FAIL"))
 print("RESULT device-loopback fallback hears system audio: %s" % ("PASS" if ok3 else "FAIL"))
-sys.exit(0 if (ok1 and ok2 and ok3) else 1)
+if app_ok is not None:
+    print("RESULT the packaged Fufcord app launches the helper and hears system audio: %s" % ("PASS" if app_ok else "FAIL"))
+sys.exit(0 if (ok1 and ok2 and ok3 and app_ok is not False) else 1)

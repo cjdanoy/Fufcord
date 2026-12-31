@@ -3,7 +3,7 @@ name: Test sound capture helper
 on:
   push:
     branches: [main]
-    paths: ["desktop/native/**", ".github/workflows/audio-test.yml"]
+    paths: ["desktop/**", ".github/workflows/audio-test.yml"]
   workflow_dispatch:
 
 jobs:
@@ -44,6 +44,19 @@ jobs:
           Restart-Service Audiosrv -Force -ErrorAction SilentlyContinue
           Start-Sleep -Seconds 3
           Get-CimInstance Win32_SoundDevice | Format-Table Name, Status
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Package the app (unpacked, same as the real build)
+        shell: bash
+        run: |
+          npm install --no-audit --no-fund
+          npx electron-builder --win --x64 --dir --publish never
+          ls -la dist/win-unpacked/resources/
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
       - name: Capture test
         shell: pwsh
+        env:
+          FUF_APP_EXE: ${{ github.workspace }}\desktop\dist\win-unpacked\Fufcord.exe
         run: python native\selftest.py

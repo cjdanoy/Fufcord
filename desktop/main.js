@@ -26,7 +26,36 @@ const isLocal = url => typeof url === 'string' && url.startsWith('file:');
 app.setAppUserModelId('com.cjdanoy.fufcord');
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
 
-if (!app.requestSingleInstanceLock()) {
+// "Fufcord.exe --selftest-audio" (used by the automated test, not by people): starts the sound
+// helper exactly the way a screen share does, listens for a few seconds, writes what it heard to a
+// file and quits. Proves the packaged app can find, launch and read the helper.
+function audioSelfTest() {
+  const fs = require('fs');
+  const outFile = process.env.FUF_SELFTEST_OUT || path.join(app.getPath('temp'), 'fuf-selftest.json');
+  const res = { exe: path.join(process.resourcesPath, 'fufaudio.exe'), exists: false, header: false, mode: 0, rate: 0, bytes: 0, peak: 0, error: '' };
+  const finish = code => { try { fs.writeFileSync(outFile, JSON.stringify(res)); } catch (e) {} app.exit(code); };
+  try {
+    res.exists = fs.existsSync(res.exe);
+    const child = spawn(res.exe, [String(process.pid)], { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
+    let buf = Buffer.alloc(0), err = '';
+    child.stdout.on('data', d => { buf = Buffer.concat([buf, d]); });
+    child.stderr.on('data', d => { err += d; });
+    child.on('error', e => { res.error = String((e && e.message) || e); finish(1); });
+    setTimeout(() => {
+      try { child.kill(); } catch (e) {}
+      res.error = err.trim(); res.bytes = buf.length;
+      if (buf.length >= 12 && buf.toString('latin1', 0, 4) === 'FUFA') {
+        res.header = true; res.rate = buf.readUInt32LE(4); res.mode = buf.readUInt32LE(8);
+        for (let i = 12; i + 1 < buf.length; i += 14) res.peak = Math.max(res.peak, Math.abs(buf.readInt16LE(i)));
+      }
+      finish(res.header && res.peak > 2000 ? 0 : 1);
+    }, 3500);
+  } catch (e) { res.error = String((e && e.message) || e); finish(1); }
+}
+
+if (process.argv.includes('--selftest-audio')) {
+  app.whenReady().then(audioSelfTest);
+} else if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
   app.on('second-instance', () => {

@@ -1,0 +1,29 @@
+name: Refresh news
+
+on:
+  schedule:
+    - cron: "23 */2 * * *"
+  push:
+    branches: [main]
+    paths: ["news/**", ".github/workflows/news.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  news:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch headlines
+        run: python3 news/fetch.py
+      - name: Publish to the news branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir pub && cp news.json pub/ && cd pub
+          git init -q -b news
+          git add news.json
+          git -c user.name="fufcord-news" -c user.email="fufcord-news@users.noreply.github.com" commit -qm "news $(date -u +%FT%TZ)"
+          git push -f "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" news
