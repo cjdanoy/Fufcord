@@ -57,9 +57,9 @@
   .scene { display: block; width: 100%; height: 100%; }
 
   /* join screen */
-  #join { height: 100%; position: relative; display: grid; place-items: center; padding: 24px; overflow: hidden; }
+  #join { height: 100%; position: relative; display: flex; padding: 24px; overflow: auto; }
   #join .scene { position: absolute; inset: 0; }
-  #join form { position: relative; width: min(400px, 100%); background: var(--bg); border: 2px solid var(--line); border-radius: 8px; padding: 28px; box-shadow: 8px 8px 0 var(--shadow); }
+  #join form { position: relative; margin: auto; flex: none; min-width: 0; width: min(400px, 100%); background: var(--bg); border: 2px solid var(--line); border-radius: 8px; padding: 28px; box-shadow: 8px 8px 0 var(--shadow); }
   #join h1 { margin: 0 0 6px; font: 700 30px/1 var(--sans); letter-spacing: .18em; text-transform: uppercase; }
   #join h1 span { color: var(--danger); }
   #join p { margin: 0 0 18px; color: var(--dim); }
@@ -71,9 +71,10 @@
   #join label.keep { display: flex; align-items: center; gap: 8px; margin: 12px 0 0; font-size: 13px; font-weight: 400; text-transform: none; letter-spacing: 0; cursor: pointer; }
   #join label.keep input { width: 16px; height: 16px; padding: 0; accent-color: var(--teal); }
   #lobbyList h2 { margin: 0 0 8px; font-size: 11px; font-weight: 700; letter-spacing: .16em; text-transform: uppercase; }
-  #lobbyList .row { display: flex; gap: 8px; margin-bottom: 8px; }
+  #lobbyList { max-height: 190px; overflow-y: auto; }
+  #lobbyList .row { display: flex; gap: 8px; margin-bottom: 8px; min-width: 0; }
   #lobbyList .row button { margin: 0; width: auto; padding: 8px 12px; }
-  #lobbyList .row button.go { flex: 1; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--mono); }
+  #lobbyList .row button.go { flex: 1; min-width: 0; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--mono); }
   #lobbyList hr { border: 0; border-top: 2px solid var(--line); margin: 16px 0 4px; }
   #lobbyBtns { display: flex; gap: 6px; margin: 6px 0 2px; }
   #lobbyBtns button { flex: 1; padding: 3px 4px; font-size: 12px; box-shadow: 2px 2px 0 var(--shadow); }
@@ -389,6 +390,11 @@
     nav { position: fixed; z-index: 20; top: 0; bottom: 0; left: 0; width: min(82vw, 300px); display: none; border-right: 2px solid var(--line); box-shadow: 8px 0 0 var(--shadow); }
     #app.navOpen nav { display: block; }
     #app.navOpen #navShade { display: block; }
+    #wbView .toolbar { flex-wrap: nowrap; overflow-x: auto; position: static; padding: 8px 10px; }
+    #wbView .toolbar > * { flex: none; }
+    #wbView .toolbar .spacer { display: none; }
+    #wbWrap { padding: 8px; }
+    #pinList { max-height: 28%; }
     #app.theater nav, #app.theater #navShade { display: none; }
     main { grid-column: 1; }
     aside { grid-column: 1; grid-row: 3; }
@@ -822,7 +828,7 @@
 "use strict";
 const $ = id => document.getElementById(id);
 const PREFIX = "fufcord-v1-";
-const VERSION = "2.12.0";
+const VERSION = "2.12.1";
 const APK_DOWNLOAD = "https://github.com/cjdanoy/Fufcord/releases/download/android/Fufcord.apk";
 const APP_DOWNLOAD = "https://github.com/cjdanoy/Fufcord/releases/latest/download/Fufcord-Setup.exe";   // keep in step with version.json
 
@@ -861,17 +867,17 @@ const orDef = (v, d, lo, hi) => (v == null || !isFinite(+v)) ? d : Math.max(lo, 
 const STATUSES = [["backlog", "Backlog"], ["todo", "To do"], ["doing", "Doing"], ["done", "Done"]];
 const NOTE_COLORS = ["#f6d776", "#f2aeb4", "#a9d3ee", "#9fdcc4", "#c9b8e8"];
 const OLD_NOTE_COLORS = ["#ffe066", "#ff9ecb", "#9be7ff", "#b6f24a", "#ffb86b"];
-let db = {}, dbKey = "", seenKey = "", lastSeen = {}, saveT = 0, saveWarned = false;
+let db = Object.create(null), dbKey = "", seenKey = "", lastSeen = {}, saveT = 0, saveWarned = false;
 
 function str(v, n) { return typeof v === "string" ? v.slice(0, n) : ""; }
 function num(v, lo, hi) { v = +v; return isFinite(v) ? Math.max(lo, Math.min(hi, v)) : lo; }
 
 /* Never trust what comes over the wire: rebuild each item field by field. */
 function clean(r) {
-  if (!r || typeof r !== "object" || typeof r.id !== "string" || !/^[\w-]{1,64}$/.test(r.id)) return null;
+  if (!r || typeof r !== "object" || typeof r.id !== "string" || !/^[\w-]{1,64}$/.test(r.id) || r.id === "__proto__") return null;
   if (!TYPES.includes(r.type) || typeof r.u !== "number" || !isFinite(r.u)) return null;
   const o = { id: r.id, type: r.type, u: Math.min(r.u, Date.now() + 864e5) };
-  if (r.del) { o.del = true; return o; }
+  if (r.del) { o.del = true; if (r.type === "stroke" && typeof r.ep === "number") o.ep = Math.round(num(r.ep, 0, 1e9)); return o; }
   switch (r.type) {
     case "channel": o.name = str(r.name, 24); break;
     case "msg": o.ch = str(r.ch, 64); o.who = str(r.who, 24); o.text = str(r.text, 20000); o.ts = num(r.ts, 0, 9e15); if (r.file) o.file = str(r.file, 64); if (r.poll) o.poll = str(r.poll, 64); break;
@@ -882,7 +888,11 @@ function clean(r) {
       o.pts = (Array.isArray(r.pts) ? r.pts : []).slice(0, 800).map(v => Math.round(num(v, 0, 2000)));
       o.color = WB_COLORS.includes(r.color) ? r.color : WB_COLORS[0]; o.w = num(r.w, 1, 60); o.who = str(r.who, 24);
       o.ep = Math.round(num(r.ep, 0, 1e9)); o.ts = num(r.ts, 0, 9e15);
-      if (WB_KINDS.includes(r.k)) { o.k = r.k; o.pts = o.pts.slice(0, 4); if (r.k === "text") o.text = str(r.text, 300); }
+      if (WB_KINDS.includes(r.k)) {
+        o.k = r.k; o.pts = o.pts.slice(0, r.k === "text" ? 2 : 4);
+        if (o.pts.length !== (r.k === "text" ? 2 : 4) || o.pts.some(v => !isFinite(v))) return null;
+        if (r.k === "text") o.text = str(r.text, 300);
+      }
       break;
     case "wbmeta": o.ep = Math.round(num(r.ep, 0, 1e9)); break;
     case "ghrepo": o.repo = /^[\w.-]{1,40}\/[\w.-]{1,100}$/.test(r.repo || "") ? r.repo : ""; o.who = str(r.who, 24); o.ts = num(r.ts, 0, 9e15); break;
@@ -923,20 +933,50 @@ function idbSet(key, v) {
   });
 }
 function idbRemove(key) { try { if (idb) idb.transaction("blobs", "readwrite").objectStore("blobs").delete(key); } catch (e) {} }
-let wsMtime = 0, dirty = false, writing = Promise.resolve();
-const wsRel = () => store + "/workspace.json";
+const lateNotes = [];                   // things to tell the user once the lobby is on screen
+let wsMtime = 0, dirty = false, changes = 0, writing = Promise.resolve(), wsBehind = false;
+const RESERVED = /^(con|prn|aux|nul|com[0-9]|lpt[0-9])$/i;
+const sdir = s => { s = s || store; return RESERVED.test(s) ? "_" + s : s; };     // Windows won't make folders with those names
+const wsRel = () => sdir() + "/workspace.json";
 const folderOk = () => fstore.on && !fstore.down;
 async function readFolderDb() {          // -> true if the folder's copy had anything newer than ours
+  wsBehind = false;
   const r = await fstore.read(wsRel());
   if (!r) return false;
-  wsMtime = r.mtime;
   let raw, got = false;
-  try { raw = JSON.parse(new TextDecoder().decode(r.bytes)); } catch (e) { return false; }
-  if (raw && typeof raw === "object") Object.keys(raw).forEach(k => { if (merge(raw[k])) got = true; });
+  try { raw = JSON.parse(new TextDecoder().decode(r.bytes)); if (!raw || typeof raw !== "object" || Array.isArray(raw)) throw 0; }
+  catch (e) {                            // damaged file: never overwrite it blind. Keep a copy first; if that fails, stay off the folder.
+    const kept = await fstore.write(sdir() + "/workspace.damaged-" + Date.now() + ".json", r.bytes);
+    if (!kept) { fstore.fail(); return false; }
+    const note = "The saved lobby file in the storage folder was damaged and couldn't be read. A copy was kept next to it (workspace.damaged-….json).";
+    if ($("app").hidden) lateNotes.push(note); else sys(note);
+    wsMtime = r.mtime; wsBehind = true;
+    return false;
+  }
+  wsMtime = r.mtime;
+  Object.keys(raw).forEach(k => { if (merge(raw[k])) got = true; });
+  wsBehind = Object.keys(db).some(k => !raw[k] || !(raw[k].u >= db[k].u));
   return got;
 }
+async function afterFolderMerge() {      // the other app changed things: show them, fetch its new files, drop what it deleted
+  Object.keys(db).forEach(k => { if (db[k].del && (blobs.has(k) || fidx.has(k))) dropBlob(k); });
+  await loadFolderBlobs();
+  pickActiveSprint(); renderAll();
+}
+let folderPolls = 0;
+setInterval(async () => {                // notice what the other app wrote, even if we have nothing to save
+  if (!dbKey || !folderOk() || document.hidden || dirty) return;
+  const mt = await fstore.stat(wsRel());
+  if (!(mt > 0) || (mt === wsMtime && ++folderPolls % 10)) return;       // every tenth look reads it regardless: some shares keep coarse timestamps
+  writing = writing.then(async () => {
+    if (!dbKey || !folderOk()) return;
+    const got = await readFolderDb();
+    if (got) await afterFolderMerge();
+    if (wsBehind) saveDb();
+  }, () => {});
+}, 6000);
 async function loadDb() {
-  db = {}; wsMtime = 0;
+  db = Object.create(null); wsMtime = 0;
   await idbOpen();
   let local = false;
   const take = raw => { if (raw && typeof raw === "object") Object.keys(raw).forEach(k => { const it = clean(raw[k]); if (it && !(db[it.id] && db[it.id].u >= it.u)) db[it.id] = it; }); };
@@ -949,13 +989,23 @@ async function loadDb() {
 function writeDb() { writing = writing.then(writeDbNow, writeDbNow); return writing; }
 async function writeDbNow() {
   if (!dbKey) return;
-  dirty = false;
+  const at = changes;
+  const done = () => { if (changes === at) dirty = false; };       // only "saved" if nothing changed while we were writing
   if (folderOk()) {                       // one copy, in the folder, shared by the browser and the Windows app
     try {
-      const mt = await fstore.stat(wsRel());
-      if (mt > 0 && mt !== wsMtime && await readFolderDb()) renderAll();     // the other app wrote since we last looked
-      const m2 = folderOk() ? await fstore.write(wsRel(), new TextEncoder().encode(JSON.stringify(db))) : 0;
-      if (m2) { wsMtime = m2; try { localStorage.removeItem(dbKey); } catch (e) {} idbRemove(DB_SLOT()); return; }
+      for (let round = 0; round < 4 && folderOk(); round++) {
+        const mt = await fstore.stat(wsRel());
+        if (mt > 0 && mt !== wsMtime && await readFolderDb()) await afterFolderMerge();     // the other app wrote since we last looked
+        if (!folderOk()) break;
+        const m2 = await fstore.write(wsRel(), new TextEncoder().encode(JSON.stringify(db)));
+        if (!m2) break;
+        wsMtime = m2;
+        await new Promise(r => setTimeout(r, 120 + Math.random() * 260));
+        const m3 = await fstore.stat(wsRel());
+        if (m3 === m2 || !(m3 > 0)) { try { localStorage.removeItem(dbKey); } catch (e) {} idbRemove(DB_SLOT()); done(); return; }
+        if (await readFolderDb()) await afterFolderMerge();          // the other app saved right on top of us: merge and, if it missed ours, go again
+        if (!wsBehind) { try { localStorage.removeItem(dbKey); } catch (e) {} idbRemove(DB_SLOT()); done(); return; }
+      }
     } catch (e) {}
   }
   let s;
@@ -965,18 +1015,24 @@ async function writeDbNow() {
   else { try { localStorage.removeItem(dbKey); } catch (e) {} }                       // too big for the backup slot: don't leave a stale one behind
   const ok = await idbSet(DB_SLOT(), s);
   if (ok && small) { try { localStorage.removeItem(dbKey); } catch (e) {} }           // one copy is enough
+  if (ok || small) done();
   if (!ok && !small && !saveWarned) { saveWarned = true; sys("This computer's storage for Fufcord is full, so new changes may not be saved here."); }
 }
 function saveDb() {
-  dirty = true;
+  dirty = true; changes++;
   clearTimeout(saveT);
   saveT = setTimeout(writeDb, folderOk() ? 1500 : 300);
 }
 function parkDb() {                      // closing mid-save: leave the latest state where the next start will find it
   if (!dbKey) return;
-  try { const s = JSON.stringify(db); if (s.length < 2000000) localStorage.setItem(dbKey, s); } catch (e) {}
+  let s;
+  try { s = JSON.stringify(db); } catch (e) { return; }
+  let parked = false;
+  if (s.length < 2000000) { try { localStorage.setItem(dbKey, s); parked = true; } catch (e) {} }
+  if (!parked) idbSet(DB_SLOT(), s);     // too big for the quick slot: the browser's big store usually still gets it out in time
 }
 window.addEventListener("pagehide", () => { if (dirty) parkDb(); });
+
 function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 8); }
 function all(type) { return Object.values(db).filter(i => i.type === type && !i.del); }
 function put(item) {
@@ -990,11 +1046,22 @@ function put(item) {
   if (item.type === "msg" && !item.del) liveLinks().forEach(l => { if (l.legacy) { try { l.conn.send({ t: "chat", text: item.text }); } catch (e) {} } });
   changed(item, true);
 }
-function remove(id) { const it = db[id]; if (it) put({ id, type: it.type, del: true }); }
+function remove(id) {
+  const it = db[id];
+  if (!it) return;
+  const t = { id, type: it.type, del: true };
+  if (it.type === "stroke") t.ep = it.ep || 0;      // so the whiteboard knows which page the deletion belongs to
+  put(t);
+}
 function merge(raw) {
   const it = clean(raw);
   if (!it) return null;
   const cur = db[it.id];
+  if (it.type === "wbmeta" && cur && cur.type === "wbmeta" && !it.del && !cur.del && (it.ep < cur.ep ? it.u > cur.u : it.ep > cur.ep && it.u <= cur.u)) {
+    const ep = Math.max(it.ep, cur.ep);            // someone cleared while out of touch: keep the higher page and tell everyone
+    setTimeout(() => { if (wbEpoch() <= ep) put({ id: "wb-meta", type: "wbmeta", ep }); }, 0);
+    return null;
+  }
   if (cur && cur.u >= it.u) return null;
   db[it.id] = it;
   return it;
@@ -1573,7 +1640,7 @@ function renderLobbyNav() {            // in the sidebar
   l.forEach(x => {
     const cur = slug(x.code) === room;
     box.appendChild(el("button", { type: "button", class: "navItem" + (cur ? " active" : ""), title: cur ? "You're here" : "Switch to " + x.code,
-      onclick: () => { if (!cur) leaveLobby(x.code); } }, el("span", { class: "name", text: "# " + x.code })));
+      onclick: () => { if (!cur) leaveLobby(x.code); } }, el("span", { class: "name", text: "# " + x.code + (x.k ? " 🔒" : "") })));
   });
   $("keepBtn").textContent = here ? "Forget" : "Keep";
   $("keepBtn").title = here ? "Take this lobby off your list (its data stays on this PC)" : "Keep this lobby in your list";
@@ -1590,7 +1657,7 @@ function leaveLobby(nextCode) {        // hang up cleanly, then go to the join s
   android("setInCall", false);
   [micStream, screenStream].forEach(s => { if (s) s.getTracks().forEach(t => t.stop()); });
   try { if (nextCode) sessionStorage.setItem("fc_autojoin", nextCode); else sessionStorage.setItem("fc_left", "1"); } catch (e) {}
-  saved.then(() => setTimeout(() => { try { if (peer) peer.destroy(); } catch (e) {} location.reload(); }, 150));   // tiny pause so "bye" gets out
+  saved.then(() => { if (dirty) parkDb(); }).then(() => setTimeout(() => { try { if (peer) peer.destroy(); } catch (e) {} location.reload(); }, 150));   // tiny pause so "bye" gets out
 }
 $("leaveBtn").addEventListener("click", () => leaveLobby(""));
 $("keepBtn").addEventListener("click", () => {
@@ -1608,7 +1675,8 @@ async function lockLobby(pw) {           // move this lobby's data under the pas
   try { localStorage.removeItem(old.dbKey); localStorage.setItem("fuf_seen_" + store, JSON.stringify(lastSeen)); localStorage.removeItem("fuf_seen_" + old.store); } catch (e) {}
   idbRemove("~db~" + old.store);
   ids.forEach(id => idbRemove(old.store + "|" + id));
-  await fstore.delDir(old.store);
+  await dropLobbyDir(old.store);
+  broadcast({ t: "locked", by: myName });
   const raw = (() => { try { return localStorage.getItem("fc_room") || room; } catch (e) { return room; } })();
   keepLobby(slug(raw) === room ? raw : room, k);
   dirty = false;
@@ -1640,9 +1708,16 @@ $("joinForm").addEventListener("submit", async ev => {
   const pw = $("passIn").value.trim();
   $("passIn").value = "";
   lobbyKey = "";
-  if (pw && window.crypto && crypto.subtle) { try { lobbyKey = await lobbyHash(room, pw); } catch (e) {} }
-  else if (!pw) lobbyKey = keptKey(room);
-  if ($("keepIn").checked) keepLobby($("roomIn").value, pw ? lobbyKey : undefined);
+  if (pw) {
+    try { lobbyKey = await lobbyHash(room, pw); } catch (e) { lobbyKey = ""; }
+    if (!lobbyKey) { $("joinVer").textContent = "This browser can't do lobby passwords. Nothing was joined."; return; }   // never fall through to the open lobby
+  } else {
+    lobbyKey = keptKey(room);
+    if (!lobbyKey) { try { const s = (sessionStorage.getItem("fc_lastkey") || "").split(":"); if (s[0] === room && /^[0-9a-f]{16}$/.test(s[1] || "")) lobbyKey = s[1]; } catch (e) {} }
+  }
+  try { if (lobbyKey) sessionStorage.setItem("fc_lastkey", room + ":" + lobbyKey); else sessionStorage.removeItem("fc_lastkey"); } catch (e) {}
+  const had = keptKey(room);
+  if ($("keepIn").checked) keepLobby($("roomIn").value, pw && !had ? lobbyKey : undefined);     // a saved key is never replaced by a retyped password
   store = room + (lobbyKey ? "~" + lobbyKey : ""); netRoom = room + (lobbyKey ? "-k" + lobbyKey : "");
   dbKey = "fuf_db_" + store; seenKey = "fuf_seen_" + store;
   try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {}); } catch (e) {}   // ask the browser not to clear our data when the disk gets tight
@@ -1656,7 +1731,9 @@ $("joinForm").addEventListener("submit", async ev => {
   renderLobbyNav();
   renderAll();
   paintStore();
-  idbOpen().then(idbLoadRoom).then(loadFolderBlobs).then(moveBlobsToFolder).then(() => { renderDaw(); renderFiles(); renderChat(); renderWb(); paintStore(); requestMissingBlobs(); });
+  lateNotes.splice(0).forEach(sys);
+  idbOpen().then(idbLoadRoom).then(loadFolderBlobs).then(moveBlobsToFolder).then(flushPendDel).then(() => { renderDaw(); renderFiles(); renderChat(); renderWb(); paintStore(); requestMissingBlobs(); });
+  if (pw && had && had !== lobbyKey) sys("Heads up: that password is different from the one saved for this lobby, so this is a different (probably empty) lobby. Leave and join from your list to use the saved one.");
   await getMic();
   startPeer();
   android("setInCall", true);
@@ -2188,7 +2265,7 @@ const fstore = {
   async write(rel, bytes) {               // -> the file's new modified time, or 0 if it didn't save
     if (!this.on || this.down) return 0;
     try {
-      if (this.kind === "desk") { const m = await deskStore().write(rel, bytes); if (!m) this.fail(); return m || 0; }
+      if (this.kind === "desk") { const m = await deskStore().write(rel, bytes); if (m === -2) return 0; if (!(m > 0)) this.fail(); return m > 0 ? m : 0; }   // -2: that one name was refused, the folder itself is fine
       const i = rel.lastIndexOf("/"), d = await this.dir(rel.slice(0, i), true), fh = await d.getFileHandle(rel.slice(i + 1), { create: true });
       const w = await fh.createWritable(); await w.write(bytes); await w.close();
       return (await fh.getFile()).lastModified || 1;
@@ -2227,13 +2304,18 @@ const fstore = {
   }
 };
 const fidx = new Map();                // blob id -> its file in the folder
+const cleanExt = e => /^[A-Za-z0-9]{1,10}$/.test(e || "") ? e : "";
+const cleanBase = (s, n) => safeSeg(s).slice(0, n).replace(/[. ]+$/, "") || "file";
 function blobRel(id, data) {
   const it = db[id];
   if (!it || it.del) return "";
-  const ext = (MIME_EXT[dataMime(data)] || safeSeg(dataMime(data).split("/")[1] || "bin")).slice(0, 10);
-  if (it.type === "file") { const n = it.name || "file", dot = n.lastIndexOf("."); return store + "/files/" + safeSeg(dot > 0 ? n.slice(0, dot) : n).slice(0, 60) + "~" + id + "." + (dot > 0 ? safeSeg(n.slice(dot + 1)).slice(0, 10) : ext); }
-  if (it.type === "aclip") return store + "/clips/" + safeSeg(it.name || "clip").slice(0, 40) + "~" + id + "." + ext;
-  if (it.type === "stroke") return store + "/whiteboard/pic~" + id + "." + ext;
+  const ext = MIME_EXT[dataMime(data)] || cleanExt(dataMime(data).split("/")[1]) || "bin";
+  if (it.type === "file") {
+    const n = it.name || "file", dot = n.lastIndexOf("."), fx = dot > 0 ? cleanExt(n.slice(dot + 1)) : "";
+    return sdir() + "/files/" + cleanBase(fx ? n.slice(0, dot) : n, 60) + "~" + id + "." + (fx || ext);
+  }
+  if (it.type === "aclip") return sdir() + "/clips/" + cleanBase(it.name || "clip", 40) + "~" + id + "." + ext;
+  if (it.type === "stroke" && it.k === "img") return sdir() + "/whiteboard/pic~" + id + "." + ext;
   return "";
 }
 function blobMime(id, name) {
@@ -2243,7 +2325,7 @@ function blobMime(id, name) {
 }
 function idbPutBlob(id, data) {           // kept as raw bytes: about a quarter smaller than the text form
   const key = store + "|" + id;
-  dataToBytes(data).then(b => { try { if (idb && b) idb.transaction("blobs", "readwrite").objectStore("blobs").put({ m: dataMime(data), b: b.buffer }, key); } catch (e) {} });
+  return dataToBytes(data).then(b => b ? idbSet(key, { m: dataMime(data), b: b.buffer }) : false);
 }
 function idbDel(id) { idbRemove(store + "|" + id); }
 function idbLoadRoom() {
@@ -2252,6 +2334,7 @@ function idbLoadRoom() {
     const pre = store + "|", rows = [];
     const done = async () => {
       for (const [id, v] of rows) {
+        if (db[id] && db[id].del) { idbDel(id); continue; }                     // deleted while this device was away
         if (blobs.has(id)) continue;
         let data = "";
         if (typeof v === "string") data = v;
@@ -2272,12 +2355,12 @@ function idbLoadRoom() {
 async function loadFolderBlobs() {
   if (!folderOk()) return;
   for (const dir of ["files", "clips", "whiteboard"]) {
-    const names = await fstore.list(store + "/" + dir);
+    const names = await fstore.list(sdir() + "/" + dir);
     if (!names) return;
     for (const name of names) {
-      const m = /~([A-Za-z0-9_-]{1,64})\.[A-Za-z0-9_-]{1,10}$/.exec(name);
+      const m = /~([A-Za-z0-9_-]{1,64})\.[^.\/]{0,20}$/.exec(name);
       if (!m) continue;
-      const id = m[1], rel = store + "/" + dir + "/" + name, it = db[id];
+      const id = m[1], rel = sdir() + "/" + dir + "/" + name, it = db[id];
       if (it && it.del) { fstore.del(rel); continue; }                         // deleted while this folder was away
       fidx.set(id, rel);
       if (blobs.has(id) || !it) continue;
@@ -2295,13 +2378,13 @@ async function persistBlob(id, tries) {
     if (fidx.has(id)) { idbDel(id); return; }
     const rel = blobRel(id, data);
     if (!rel) {                           // its entry hasn't arrived yet: try again shortly
-      if ((tries || 0) < 5) setTimeout(() => persistBlob(id, (tries || 0) + 1), 800); else idbPutBlob(id, data);
+      if ((tries || 0) < 5) setTimeout(() => persistBlob(id, (tries || 0) + 1), 800); else await idbPutBlob(id, data);
       return;
     }
     const bytes = await dataToBytes(data);
     if (bytes && await fstore.write(rel, bytes)) { fidx.set(id, rel); idbDel(id); return; }
   }
-  idbPutBlob(id, data);
+  await idbPutBlob(id, data);
 }
 async function moveBlobsToFolder() { if (folderOk()) for (const id of Array.from(blobs.keys())) if (!fidx.has(id)) await persistBlob(id, 5); }
 function keepBlob(id, data) { blobs.set(id, data); persistBlob(id); }
@@ -2310,8 +2393,19 @@ function dropBlob(id) {
   const rel = fidx.get(id);
   if (rel) { fidx.delete(id); fstore.del(rel); }
 }
+function pendDel(name) { try { const l = JSON.parse(localStorage.getItem("fc_rmdirs") || "[]"); if (!l.includes(name)) l.push(name); localStorage.setItem("fc_rmdirs", JSON.stringify(l.slice(-20))); } catch (e) {} }
+async function flushPendDel() {          // lobby folders we meant to remove while the storage folder was away
+  if (!folderOk()) return;
+  let l = [];
+  try { l = JSON.parse(localStorage.getItem("fc_rmdirs") || "[]"); } catch (e) {}
+  if (!Array.isArray(l) || !l.length) return;
+  for (const n of l) if (typeof n === "string" && n !== store) await fstore.delDir(sdir(n));
+  if (folderOk()) { try { localStorage.removeItem("fc_rmdirs"); } catch (e) {} }
+}
+async function dropLobbyDir(name) { if (folderOk()) await fstore.delDir(sdir(name)); else if (fstore.on) pendDel(name); }
 async function adoptFolder() {           // the folder just became usable: take what it has, then move this device's copy into it
   if (!dbKey || !folderOk()) return;
+  await flushPendDel();
   await readFolderDb();
   await loadFolderBlobs();
   await moveBlobsToFolder();
@@ -2323,11 +2417,26 @@ let autoGet = true;
 try { autoGet = localStorage.getItem("fc_autoget") !== "0"; } catch (e) {}
 const wanted = new Set();
 const blobWanted = id => { const it = db[id]; return !it || it.type !== "file" || autoGet || wanted.has(id); };
-function requestMissingBlobs() {
-  const ep = wbEpoch();
-  const ids = all("aclip").concat(all("file").filter(f => blobWanted(f.id)), all("stroke").filter(s => s.k === "img" && s.ep === ep)).filter(c => !blobs.has(c.id)).map(c => c.id);
-  if (ids.length) broadcast({ t: "blobwant", ids: ids.slice(0, 60) });
+function blobFits(id, data) {             // only data that belongs to something this lobby actually has, and of the right kind
+  const it = db[id];
+  if (!it || it.del || !okBlob(data)) return false;
+  if (it.type === "file") return blobWanted(id);
+  if (it.type === "aclip") return okAudio(data);
+  if (it.type === "stroke" && it.k === "img") return /^data:image\/(webp|png|jpeg);/.test(data);
+  return false;
 }
+let wantTurn = 0;
+function missingBlobIds() {
+  const ep = wbEpoch();
+  return all("aclip").concat(all("file").filter(f => blobWanted(f.id)), all("stroke").filter(s => s.k === "img" && s.ep === ep)).filter(c => !blobs.has(c.id)).map(c => c.id);
+}
+function requestMissingBlobs() {
+  const ids = missingBlobIds();
+  if (!ids.length) return;
+  const from = ids.length > 60 ? (wantTurn++ * 60) % ids.length : 0;        // long lists are asked for a page at a time
+  broadcast({ t: "blobwant", ids: ids.slice(from, from + 60) });
+}
+setInterval(() => { if (dbKey && liveLinks().length) requestMissingBlobs(); }, 20000);   // keep asking until everything has arrived
 function dawSet() { const s = db["daw-settings"]; return clean(Object.assign({ id: "daw-settings", type: "aset", u: 1 }, s && !s.del ? s : {})); }
 
 async function getBuf(id) {
@@ -2798,7 +2907,7 @@ function paintStore() {
   blobs.forEach(d => { bytes += Math.round(d.length * 0.75); n++; });
   $("storeWhere").textContent = !fstore.on ? "Kept inside this " + (window.fufDesktop ? "app" : "browser") + " on this device."
     : fstore.down ? "Folder: " + fstore.label + " (" + fstore.why + "). Saving on this device until it's back."
-    : "Folder: " + fstore.label + " › " + store;
+    : "Folder: " + fstore.label + " › " + sdir();
   $("storeUse").textContent = "This lobby: " + n + (n === 1 ? " file" : " files") + " (shared files, clips, whiteboard pictures), " + fmtSize(bytes) + ".";
   $("storePick").textContent = fstore.on ? "Change folder…" : "Choose a folder…";
   $("storePick").hidden = !deskStore() && !window.showDirectoryPicker;
@@ -2843,7 +2952,7 @@ async function wipeLobbyHere() {
   try { localStorage.removeItem(key); localStorage.removeItem("fuf_seen_" + st); } catch (e) {}
   idbRemove("~db~" + st);
   ids.forEach(id => idbRemove(st + "|" + id));
-  if (folderOk()) await fstore.delDir(st);
+  await dropLobbyDir(st);
   forgetLobby(room);
   broadcast({ t: "bye" });
   try { sessionStorage.setItem("fc_left", "1"); } catch (e) {}
@@ -2855,9 +2964,9 @@ $("storePick").addEventListener("click", pickFolder);
 $("storeRetry").addEventListener("click", reconnectFolder);
 $("storeChip").addEventListener("click", reconnectFolder);
 $("storeOff").addEventListener("click", stopFolder);
-$("storeOpen").addEventListener("click", () => { try { deskStore().reveal(store); } catch (e) {} });
+$("storeOpen").addEventListener("click", () => { try { deskStore().reveal(sdir()); } catch (e) {} });
 $("autoGetIn").addEventListener("change", () => { autoGet = $("autoGetIn").checked; try { localStorage.setItem("fc_autoget", autoGet ? "1" : "0"); } catch (e) {} if (autoGet) requestMissingBlobs(); renderFiles(); });
-$("storeWipe").addEventListener("click", () => { $("storeDlg").close(); openForm("Delete #" + room + " from this device? Other people keep their copies.", [], wipeLobbyHere); });
+$("storeWipe").addEventListener("click", () => { $("storeDlg").close(); openForm("Delete #" + room + (fstore.on ? " from this device AND from the storage folder (your other Fufcord app loses it too)?" : " from this device?") + " Other people keep their copies.", [], wipeLobbyHere); });
 dropZone(document.querySelector("aside"), true);
 $("chatIn").addEventListener("paste", ev => {          // paste a screenshot straight into chat
   const fs = ev.clipboardData && Array.from(ev.clipboardData.files || []);
@@ -3011,6 +3120,7 @@ $("pttBtn").addEventListener("click", () => {
 });
 let pttCapturing = false;
 $("pttKeyBtn").addEventListener("click", () => { pttCapturing = true; $("pttKeyBtn").textContent = "press a key…"; });
+$("pttKeyBtn").addEventListener("blur", () => { if (pttCapturing) { pttCapturing = false; paintMicBtn(); } });   // clicked away: forget it
 function capturePtt(code, vk, label) {
   pttCapturing = false;
   if (vk > 0 && vk < 256 && code !== "Escape") pttKey = { code, vk, label };
@@ -3119,7 +3229,7 @@ function renderWb() {
   if (!dbKey) return;
   const ep = wbEpoch();
   let purged = false;
-  Object.keys(db).forEach(k => { const it = db[k]; if (it.type === "stroke" && (it.ep || 0) < ep) { if (blobs.has(k) || fidx.has(k)) dropBlob(k); delete db[k]; purged = true; } });   // old pages are gone for good
+  Object.keys(db).forEach(k => { const it = db[k]; if (it.type === "stroke" && typeof it.ep === "number" && it.ep < ep) { if (blobs.has(k) || fidx.has(k)) dropBlob(k); delete db[k]; purged = true; } });   // old pages are gone for good
   if (purged) saveDb();
   const g = $("wbCanvas").getContext("2d");
   g.setLineDash([]);
@@ -3283,16 +3393,16 @@ $("wbUndo").addEventListener("click", () => {
   const mine = wbItems().filter(s => s.who === myName).sort((a, b) => b.ts - a.ts)[0];
   if (mine) remove(mine.id);
 });
-$("wbClear").addEventListener("click", () => openForm("Clear the whiteboard for everyone?", [], () => put({ id: "wb-meta", type: "wbmeta", ep: wbEpoch() + 1 })));
+$("wbClear").addEventListener("click", () => openForm("Clear the whiteboard for everyone?", [], () => put({ id: "wb-meta", type: "wbmeta", ep: Math.min(1e9, wbEpoch() + 1) })));
 $("wbSave").addEventListener("click", () => {
   wbHover = ""; renderWb();
   $("wbCanvas").toBlob(async b => {
     if (!b) return;
     const name = "whiteboard-" + new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-") + ".png";
     if (folderOk()) {                     // straight into the storage folder, no second copy in Downloads
-      const rel = store + "/whiteboard/" + name;
+      const rel = sdir() + "/whiteboard/" + name;
       if (await fstore.write(rel, new Uint8Array(await b.arrayBuffer()))) {
-        sys("Saved the whiteboard to " + fstore.label + " › " + store + " › whiteboard › " + name);
+        sys("Saved the whiteboard to " + fstore.label + " › " + sdir() + " › whiteboard › " + name);
         if (fstore.kind === "desk") { try { deskStore().reveal(rel); } catch (e) {} }
         return;
       }
@@ -3633,6 +3743,7 @@ function onData(l, d) {
   if (d.t === "hello") {
     const first = !l.hello;
     l.name = String(d.name || "Friend").slice(0, 24); l.hello = true;
+    setTimeout(requestMissingBlobs, 1500);
     l.ver = typeof d.v === "string" ? d.v.slice(0, 12) : "";
     l.legacy = !l.ver;
     if (!l.chip) {
@@ -3653,10 +3764,17 @@ function onData(l, d) {
   else if (d.t === "outdated") {        // the other side is newer than us
     if (typeof d.v === "string" && cmpVer(d.v, VERSION) > 0) offerUpdate(d.v.slice(0, 12));
   }
+  else if (d.t === "locked") {
+    if (lobbyKey || l.lockTold) return;
+    l.lockTold = true;
+    sys((l.name || "Someone") + " put a password on this lobby and moved to the locked one. This open copy is still reachable by anyone who knows the room code.");
+    openForm((l.name || "Someone") + " locked this lobby. Type the same password to move your copy behind it and rejoin", [{ key: "pw", label: "Password", type: "password", required: true, max: 60 }], v => { if (v.pw) lockLobby(v.pw); });
+  }
   else if (d.t === "sync") {
     if (!Array.isArray(d.items)) return;
     const fresh = [];
     d.items.slice(0, 500).forEach(r => { const it = merge(r); if (it) fresh.push(it); });
+    fresh.forEach(it => { if (it.del && (blobs.has(it.id) || fidx.has(it.id))) dropBlob(it.id); });     // deleted while we were away: free the space
     if (!fresh.length) return;
     saveDb(); pickActiveSprint(); renderAll();
     setTimeout(requestMissingBlobs, 800);
@@ -3681,7 +3799,7 @@ function onData(l, d) {
   else if (d.t === "react") { if (REACTS.includes(d.emoji)) floatUp(d.emoji); }
   else if (d.t === "clip") { if (Date.now() - lastSfx > 250) { lastSfx = Date.now(); playData(d.data); } }
   else if (d.t === "blob") {             // the audio for a shared clip
-    if (typeof d.id === "string" && /^[\w-]{1,64}$/.test(d.id) && okBlob(d.data) && !blobs.has(d.id) && blobs.size < 600 && blobWanted(d.id)) {
+    if (typeof d.id === "string" && /^[\w-]{1,64}$/.test(d.id) && !blobs.has(d.id) && blobs.size < 600 && blobFits(d.id, d.data)) {
       keepBlob(d.id, d.data); renderDaw(); renderFiles(); if (db[d.id] && db[d.id].type === "stroke") renderWb();
       if (all("msg").some(m => m.ch === curCh && m.file === d.id)) renderChat();
     }

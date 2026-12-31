@@ -21,7 +21,13 @@ let pickerAsksSound = false;      // remembered "share computer sound" choice; o
 let lastPick = null;        // { source, at } so a quick picture-only retry doesn't reopen the picker
 
 const isOurs = url => typeof url === 'string' && url.startsWith(APP_URL);
-const isLocal = url => typeof url === 'string' && url.startsWith('file:');
+// The only local page the app ever shows is its own "you're offline" page.
+const OFFLINE_PAGE = path.normalize(path.join(__dirname, 'offline.html')).toLowerCase();
+const isLocal = url => {
+  try { const u = new URL(url); return u.protocol === 'file:' && path.normalize(require('url').fileURLToPath(u)).toLowerCase() === OFFLINE_PAGE; }
+  catch (e) { return false; }
+};
+const APP_ORIGIN = new URL(APP_URL).origin;
 
 app.setAppUserModelId('com.cjdanoy.fufcord');
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
@@ -76,7 +82,7 @@ function start() {
     cb(isOurs(url) && ALLOWED.includes(permission));
   });
   ses.setPermissionCheckHandler((wc, permission, origin) => {
-    return ALLOWED.includes(permission) && typeof origin === 'string' && APP_URL.startsWith(origin.replace(/\/$/, ''));
+    return ALLOWED.includes(permission) && typeof origin === 'string' && origin.replace(/\/$/, '') === APP_ORIGIN;
   });
 
   // Electron has no built-in "choose what to share" dialog, so we show our own.
@@ -133,6 +139,7 @@ function createWindow() {
     ev.preventDefault();
     if (/^https?:\/\//i.test(url)) shell.openExternal(url);
   });
+  wc.on('did-navigate', () => { stopSysAudio(); stopPtt(); });      // a reloaded page starts its helpers again itself
   wc.on('did-fail-load', (ev, code, desc, url, isMainFrame) => {
     if (isMainFrame && code !== -3) win.loadFile(path.join(__dirname, 'offline.html'));
   });

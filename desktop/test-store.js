@@ -19,7 +19,7 @@ const { makeStore } = require('./store.js');
   // nothing may escape the folder
   for (const bad of ['../x', 'team/../../x', '/etc/passwd', 'C:/x', 'team/..', 'a/b/c/d/e', '', 'team//x', 'team/x.', 'team\\..\\x', '..', 'team/nul:', 'a/b\0c']) {
     assert.strictEqual(s.resolve(bad), '', 'should refuse ' + JSON.stringify(bad));
-    assert.strictEqual(await s.write(bad, new Uint8Array([1])), 0);
+    assert.strictEqual(await s.write(bad, new Uint8Array([1])), -2);
     assert.ok(!(await s.read(bad)));
   }
   assert.ok(!fs.existsSync(path.join(root, 'x')) && !fs.existsSync(path.join(path.dirname(root), 'x')));
@@ -28,6 +28,25 @@ const { makeStore } = require('./store.js');
   assert.deepStrictEqual(await s.list('team/files'), []);
   await s.write('team~0123456789abcdef/workspace.json', Buffer.from('{}'));
   assert.strictEqual(await s.delDir('team~0123456789abcdef'), true);
+  // a link inside the folder that points outside must not be followed
+  const outside = fs.mkdtempSync(path.join(os.tmpdir(), 'fufout-'));
+  fs.writeFileSync(path.join(outside, 'secret.txt'), 'x');
+  let linked = false;
+  try { fs.symlinkSync(outside, path.join(root, 'Fufcord', 'sneaky'), 'junction'); linked = true; } catch (e) { console.log('(could not make a link here, skipping that check)'); }
+  if (linked) {
+    assert.strictEqual(await s.read('sneaky/secret.txt'), null);
+    assert.strictEqual(await s.write('sneaky/new.txt', new Uint8Array([1])), -2);
+    assert.ok(!fs.existsSync(path.join(outside, 'new.txt')));
+    assert.strictEqual(await s.del('sneaky/secret.txt'), false);
+    assert.strictEqual(await s.delDir('sneaky'), false);
+    assert.ok(fs.existsSync(path.join(outside, 'secret.txt')));
+  }
+  fs.rmSync(outside, { recursive: true, force: true });
+  // an oversized file is "can't use", never "no file"
+  fs.mkdirSync(path.join(root, 'Fufcord', 'big'), { recursive: true });
+  const fd = fs.openSync(path.join(root, 'Fufcord', 'big', 'workspace.json'), 'w'); fs.ftruncateSync(fd, 65 * 1024 * 1024); fs.closeSync(fd);
+  assert.strictEqual(await s.read('big/workspace.json'), false);
+  assert.strictEqual(await s.delDir('big'), true);
   assert.ok(!fs.existsSync(path.join(root, 'Fufcord', 'team~0123456789abcdef')));
   // a folder already called Fufcord is used as is
   cur = path.join(root, 'Fufcord'); assert.strictEqual(s.base(), cur);
@@ -38,7 +57,7 @@ const { makeStore } = require('./store.js');
   assert.strictEqual(await s.list('team/files'), null);
   assert.strictEqual(await s.stat('team/workspace.json'), -1);
   assert.ok(!fs.existsSync(cur), 'must not recreate a missing folder');
-  cur = ''; assert.strictEqual(s.base(), ''); assert.strictEqual(await s.write('team/a', new Uint8Array([1])), 0);
+  cur = ''; assert.strictEqual(s.base(), ''); assert.ok((await s.write('team/a', new Uint8Array([1]))) <= 0);
   fs.rmSync(root, { recursive: true, force: true });
   console.log('STORE TEST PASS');
 })().catch(e => { console.error('STORE TEST FAIL', e); process.exit(1); });

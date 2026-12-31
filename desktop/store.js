@@ -19,6 +19,19 @@ function makeStore(getRoot) {
     if (!back || back.startsWith('..') || path.isAbsolute(back)) return '';
     return full;
   }
+  // Follows links: the real location of a path (or of its nearest existing parent) must still be inside the folder.
+  async function inside(full) {
+    try {
+      const realBase = await fsp.realpath(base());
+      let p = full;
+      for (let i = 0; i < 6; i++) {
+        try { const real = await fsp.realpath(p); const back = path.relative(realBase, real); return !back.startsWith('..') && !path.isAbsolute(back); }
+        catch (e) { if (e.code !== 'ENOENT') return false; p = path.dirname(p); }
+      }
+    } catch (e) { return e.code === 'ENOENT' && !(await pathExists(base())); }   // nothing made yet: nothing to follow
+    return false;
+  }
+  const pathExists = async p => { try { await fsp.lstat(p); return true; } catch (e) { return false; } };
   const rootOk = async () => { const r = getRoot(); if (!r) return false; try { return (await fsp.stat(r)).isDirectory(); } catch (e) { return false; } };
   return {
     base, resolve, rootOk,
@@ -26,15 +39,19 @@ function makeStore(getRoot) {
     async read(rel) {
       const f = resolve(rel); if (!f) return null;
       try {
+        if (!(await inside(f))) return null;
         const st = await fsp.stat(f);
-        if (!st.isFile() || st.size > MAX) return null;
+        if (!st.isFile()) return null;
+        if (st.size > MAX) return false;        // too big to load: treat the folder as unusable rather than as "no file" (which would get it overwritten)
         return { bytes: await fsp.readFile(f), mtime: Math.round(st.mtimeMs) || 1 };
       } catch (e) { return (await rootOk()) ? null : false; }
     },
-    // -> modified time, or 0 if it didn't save
+    // -> modified time, 0 if it didn't save (folder trouble), -2 if this particular name or size was refused
     async write(rel, bytes) {
       const f = resolve(rel);
-      if (!f || !bytes || bytes.length > MAX || !(await rootOk())) return 0;
+      if (!f || !bytes || bytes.length > MAX) return -2;
+      if (!(await rootOk())) return 0;
+      if (!(await inside(f))) return -2;
       const tmp = f + '.part';
       try {
         await fsp.mkdir(path.dirname(f), { recursive: true });
@@ -52,12 +69,13 @@ function makeStore(getRoot) {
     // -> file names | null (folder unreachable)
     async list(rel) {
       const f = resolve(rel); if (!f) return [];
+      if ((await pathExists(f)) && !(await inside(f))) return [];
       try { return (await fsp.readdir(f, { withFileTypes: true })).filter(e => e.isFile() && !e.name.endsWith('.part')).map(e => e.name); }
       catch (e) { return (await rootOk()) ? [] : null; }
     },
-    async del(rel) { const f = resolve(rel); if (!f) return false; try { await fsp.unlink(f); return true; } catch (e) { return false; } },
+    async del(rel) { const f = resolve(rel); if (!f || !(await inside(f))) return false; try { await fsp.unlink(f); return true; } catch (e) { return false; } },
     // removes one lobby's folder (a single name directly inside the Fufcord folder)
-    async delDir(name) { const f = resolve(name, 1); if (!f) return false; try { await fsp.rm(f, { recursive: true, force: true }); return true; } catch (e) { return false; } }
+    async delDir(name) { const f = resolve(name, 1); if (!f || !(await inside(f)) || !(await pathExists(f))) return false; try { await fsp.rm(f, { recursive: true, force: true }); return true; } catch (e) { return false; } }
   };
 }
 module.exports = { makeStore };
