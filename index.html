@@ -69,6 +69,9 @@
   footer label { color: var(--dim); font-size: 12px; display: flex; align-items: center; gap: 6px; }
   footer .spacer { flex: 1; }
   input[type=range] { width: 90px; accent-color: var(--accent); }
+  #micSel, #spkSel { max-width: 180px; }
+  #meter { width: 64px; height: 10px; background: var(--bg); border: 1px solid var(--line); border-radius: 5px; overflow: hidden; display: inline-block; }
+  #meterBar { display: block; height: 100%; width: 0; background: var(--accent); transition: width .08s linear; }
 
   @media (max-width: 820px) {
     #app { grid-template-columns: 1fr; grid-template-rows: auto 1fr 240px auto; }
@@ -96,7 +99,7 @@
     <b>fuf<span>cord</span></b>
     <span id="roomLabel"></span>
     <span id="status">Starting…</span>
-    <span id="ver">v1.0.1</span>
+    <span id="ver">v1.0.2</span>
   </header>
 
   <div id="stage">
@@ -116,6 +119,8 @@
 
   <footer>
     <button id="muteBtn">Mute mic</button>
+    <label>Mic <select id="micSel" aria-label="Microphone"></select></label>
+    <span id="meter" title="Your mic level" role="img" aria-label="Mic level"><span id="meterBar"></span></span>
     <button id="shareBtn" class="on">Share screen</button>
     <label>Mode
       <select id="modeSel">
@@ -141,6 +146,7 @@
       </select>
     </label>
     <span class="spacer"></span>
+    <label>Speaker <select id="spkSel" aria-label="Speaker"></select></label>
     <label>Friend vol <input id="volIn" type="range" min="0" max="1" step="0.05" value="1"></label>
     <button id="fsBtn">Fullscreen</button>
   </footer>
@@ -177,16 +183,93 @@ $("joinForm").addEventListener("submit", async ev => {
   openPeer("a");
 });
 
+function micConstraints(id) {
+  const a = { echoCancellation: true, noiseSuppression: true, autoGainControl: true };
+  if (id) a.deviceId = { exact: id };
+  return { audio: a };
+}
+
 async function getMic() {
+  let saved = "";
+  try { saved = localStorage.getItem("fc_mic") || ""; } catch (e) {}
   try {
-    micStream = await navigator.mediaDevices.getUserMedia({
-      audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }
-    });
+    try { micStream = await navigator.mediaDevices.getUserMedia(micConstraints(saved)); }
+    catch (e) { if (!saved) throw e; micStream = await navigator.mediaDevices.getUserMedia(micConstraints("")); }
+    startMeter();
   } catch (e) {
     sys("No mic access, so you're listen-only. Chat and screen share still work.");
     $("muteBtn").disabled = true;
   }
+  await listDevices();
+  let spk = "";
+  try { spk = localStorage.getItem("fc_spk") || ""; } catch (e) {}
+  if (spk) applySink(spk);
 }
+
+function fillSel(sel, list, cur, word) {
+  sel.textContent = "";
+  list.forEach((d, i) => {
+    const o = document.createElement("option");
+    o.value = d.deviceId; o.textContent = d.label || word + " " + (i + 1);
+    sel.appendChild(o);
+  });
+  if (cur && list.some(d => d.deviceId === cur)) sel.value = cur;
+}
+
+async function listDevices() {
+  let devs = [];
+  try { devs = await navigator.mediaDevices.enumerateDevices(); } catch (e) { return; }
+  const t = micStream && micStream.getAudioTracks()[0];
+  fillSel($("micSel"), devs.filter(d => d.kind === "audioinput"), t ? t.getSettings().deviceId : "", "Microphone");
+  let spk = "";
+  try { spk = localStorage.getItem("fc_spk") || ""; } catch (e) {}
+  fillSel($("spkSel"), devs.filter(d => d.kind === "audiooutput"), spk || "default", "Speaker");
+}
+if (navigator.mediaDevices && navigator.mediaDevices.addEventListener) navigator.mediaDevices.addEventListener("devicechange", listDevices);
+
+async function switchMic(id) {
+  let s;
+  try { s = await navigator.mediaDevices.getUserMedia(micConstraints(id)); }
+  catch (e) { sys("Couldn't open that mic."); listDevices(); return; }
+  if (micStream) micStream.getTracks().forEach(t => t.stop());
+  micStream = s;
+  s.getAudioTracks().forEach(t => t.enabled = !muted);
+  $("muteBtn").disabled = false;
+  try { localStorage.setItem("fc_mic", id); } catch (e) {}
+  startMeter();
+  startMicCall(); // re-send to friend on the new device
+  const o = $("micSel").selectedOptions[0];
+  sys("Mic set to " + (o ? o.textContent : "new device") + ".");
+}
+
+function applySink(id) {
+  [$("remoteAudio"), $("remoteVideo")].forEach(el => {
+    if (el.setSinkId) el.setSinkId(id).catch(() => {});
+  });
+}
+
+/* mic level meter, so you can see the chosen input is actually hearing you */
+let meterCtx = null, meterSrc = null, analyser = null;
+function startMeter() {
+  try {
+    if (!meterCtx) {
+      meterCtx = new (window.AudioContext || window.webkitAudioContext)();
+      analyser = meterCtx.createAnalyser(); analyser.fftSize = 512;
+    }
+    if (meterSrc) meterSrc.disconnect();
+    meterSrc = meterCtx.createMediaStreamSource(micStream);
+    meterSrc.connect(analyser);
+    if (meterCtx.state === "suspended") meterCtx.resume();
+  } catch (e) {}
+}
+setInterval(() => {
+  if (!analyser) return;
+  const b = new Uint8Array(analyser.fftSize);
+  analyser.getByteTimeDomainData(b);
+  let pk = 0;
+  for (let i = 0; i < b.length; i++) pk = Math.max(pk, Math.abs(b[i] - 128));
+  $("meterBar").style.width = Math.min(100, pk / 128 * 250) + "%";
+}, 80);
 
 /* ---------- connection ---------- */
 function setStatus(t, ok) { $("status").textContent = t; $("status").className = ok ? "ok" : ""; }
@@ -456,6 +539,12 @@ $("muteBtn").addEventListener("click", () => {
   micStream.getAudioTracks().forEach(t => t.enabled = !muted);
   $("muteBtn").textContent = muted ? "Unmute mic" : "Mute mic";
   $("muteBtn").className = muted ? "warn" : "";
+});
+$("micSel").addEventListener("change", () => switchMic($("micSel").value));
+$("spkSel").addEventListener("change", () => {
+  const id = $("spkSel").value;
+  try { localStorage.setItem("fc_spk", id); } catch (e) {}
+  applySink(id);
 });
 $("modeSel").addEventListener("change", applyTuning);
 $("rateSel").addEventListener("change", applyTuning);
