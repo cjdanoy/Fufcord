@@ -4,6 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Fufcord</title>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#0e0f13">
+<link rel="icon" href="icon-192.png">
 <style>
   :root {
     --bg: #0e0f13; --panel: #16181f; --panel2: #1d2029; --line: #2a2e3a;
@@ -19,9 +22,12 @@
     padding: 8px 12px; cursor: pointer;
   }
   button:hover, select:hover { border-color: #444a5c; }
+  button:disabled { opacity: .45; cursor: default; }
   button.on { background: var(--accent); color: #10130a; border-color: var(--accent); font-weight: 600; }
   button.warn { background: var(--danger); color: #1a0606; border-color: var(--danger); font-weight: 600; }
+  button.small { padding: 4px 10px; font-size: 12px; }
   :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  [hidden] { display: none !important; }
 
   /* join screen */
   #join { height: 100%; display: grid; place-items: center; padding: 24px; }
@@ -31,20 +37,56 @@
   #join p { margin: 0 0 20px; color: var(--dim); }
   #join label { display: block; margin: 14px 0 6px; color: var(--dim); font-size: 12px; text-transform: uppercase; letter-spacing: .08em; }
   #join input { width: 100%; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; }
-  #join button { width: 100%; margin-top: 22px; padding: 11px; }
+  #join button { width: 100%; margin-top: 12px; padding: 11px; }
+  #join button[type=submit] { margin-top: 22px; }
   #join small { display: block; margin-top: 14px; color: var(--dim); }
 
-  /* app */
-  #app { height: 100%; display: grid; grid-template-rows: auto 1fr auto; grid-template-columns: 1fr 320px; }
-  #app[hidden], #join[hidden] { display: none; }
-  header { grid-column: 1 / -1; display: flex; align-items: center; gap: 12px; padding: 10px 16px; border-bottom: 1px solid var(--line); background: var(--panel); }
+  /* app shell */
+  #app { --navw: 190px; --chatw: 320px; --chath: 250px; height: 100%; display: grid; grid-template-rows: auto 1fr auto; grid-template-columns: var(--navw) minmax(0, 1fr) var(--chatw); }
+  #app.hideNav { --navw: 0px; }
+  #app.hideChat { --chatw: 0px; --chath: 0px; }
+  #app.hideNav nav, #app.hideChat aside, #app.theater nav, #app.theater aside, #app.theater header, #app.theater footer { display: none; }
+  #app.theater { --navw: 0px; --chatw: 0px; --chath: 0px; }
+  nav { grid-column: 1; grid-row: 2; }
+  main { grid-column: 2; grid-row: 2; }
+  aside { grid-column: 3; grid-row: 2; }
+  footer { grid-row: 3; }
+  #theaterBar { position: absolute; right: 12px; top: 12px; display: none; gap: 6px; opacity: .25; transition: opacity .15s; z-index: 5; }
+  #app.theater #theaterBar { display: flex; }
+  #theaterBar:hover, #theaterBar:focus-within { opacity: 1; }
+  header { grid-column: 1 / -1; grid-row: 1; display: flex; align-items: center; gap: 12px; padding: 10px 16px; border-bottom: 1px solid var(--line); background: var(--panel); }
   header b { font: 700 16px var(--mono); }
   header b span { color: var(--accent); }
   #status { color: var(--dim); }
   #status.ok { color: var(--accent); }
-  #ver { margin-left: auto; color: var(--dim); font: 12px var(--mono); }
+  #timer { color: var(--dim); font: 12px var(--mono); }
+  .chip { padding: 2px 10px; border: 1px solid var(--line); border-radius: 999px; font-size: 12px; color: var(--dim); transition: all .1s; }
+  .chip.talk { border-color: var(--accent); color: var(--accent); box-shadow: 0 0 0 3px rgba(182,242,74,.22); }
+  header .right { margin-left: auto; display: flex; align-items: center; gap: 10px; }
+  #ver { color: var(--dim); font: 12px var(--mono); }
 
-  #stage { position: relative; background: #000; min-height: 0; min-width: 0; display: grid; place-items: center; overflow: hidden; }
+  /* left nav */
+  nav { background: var(--panel); border-right: 1px solid var(--line); overflow-y: auto; padding: 8px; min-height: 0; }
+  nav h4 { margin: 14px 8px 6px; font-size: 11px; letter-spacing: .1em; color: var(--dim); text-transform: uppercase; display: flex; align-items: center; }
+  nav h4 button { margin-left: auto; padding: 0 7px; font-size: 14px; line-height: 20px; }
+  .navItem { display: flex; align-items: center; gap: 6px; width: 100%; text-align: left; background: none; border: 1px solid transparent; padding: 6px 8px; color: var(--dim); }
+  .navItem:hover { background: var(--panel2); color: var(--text); }
+  .navItem.active { background: var(--panel2); color: var(--text); border-color: var(--line); }
+  .navItem .name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .navItem .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
+  .navItem .live { font: 700 10px var(--mono); color: #10130a; background: var(--accent); border-radius: 4px; padding: 1px 5px; }
+  .navItem .edit { visibility: hidden; padding: 0 6px; font-size: 12px; line-height: 18px; }
+  .navItem:hover .edit, .navItem:focus-within .edit { visibility: visible; }
+
+  /* main views */
+  main { min-height: 0; min-width: 0; position: relative; }
+  .view { position: absolute; inset: 0; overflow: auto; }
+  .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 12px 16px; border-bottom: 1px solid var(--line); background: var(--panel); position: sticky; top: 0; z-index: 2; }
+  .toolbar h2 { margin: 0 8px 0 0; font: 700 16px var(--mono); }
+  .toolbar .spacer { flex: 1; }
+  .toolbar .hint { color: var(--dim); font-size: 12px; }
+
+  #stage { background: #000; display: grid; place-items: center; overflow: hidden; }
   #remoteVideo { width: 100%; height: 100%; object-fit: contain; display: none; background: #000; }
   #empty { color: var(--dim); text-align: center; padding: 24px; }
   #empty big { display: block; font: 700 22px var(--mono); color: var(--text); margin-bottom: 6px; }
@@ -53,38 +95,84 @@
   #localWrap { position: absolute; right: 12px; bottom: 12px; width: 240px; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: #000; display: none; }
   #localWrap video { width: 100%; display: block; }
   #localStats { left: 6px; top: 6px; font-size: 11px; }
+  .float { position: absolute; bottom: 10px; font-size: 44px; pointer-events: none; animation: rise 2.2s ease-out forwards; }
+  @keyframes rise { to { transform: translateY(-340px) rotate(12deg); opacity: 0; } }
 
+  /* calendar */
+  #calGrid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 1px; background: var(--line); margin: 16px; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+  .dow { background: var(--panel); padding: 6px 8px; font-size: 11px; color: var(--dim); text-transform: uppercase; letter-spacing: .08em; }
+  .day { background: var(--bg); min-height: 96px; padding: 4px 6px; cursor: pointer; }
+  .day:hover { background: #12141a; }
+  .day.blank { cursor: default; background: var(--panel); }
+  .day.insprint { background: #131a0d; }
+  .day .num { font: 12px var(--mono); color: var(--dim); }
+  .day.today .num { background: var(--accent); color: #10130a; border-radius: 4px; padding: 0 5px; font-weight: 700; }
+  .ev { display: block; width: 100%; text-align: left; margin-top: 3px; padding: 2px 6px; font-size: 12px; border-radius: 4px; background: var(--panel2); border: 1px solid var(--line); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ev.mark { background: none; border-style: dashed; color: var(--accent); cursor: default; }
+
+  /* sprints */
+  #sprintInfo { padding: 12px 16px 0; color: var(--dim); }
+  #sprintInfo b { color: var(--text); }
+  .bar { height: 6px; background: var(--panel2); border-radius: 3px; margin-top: 8px; overflow: hidden; max-width: 420px; }
+  .bar i { display: block; height: 100%; background: var(--accent); }
+  #board { display: grid; grid-template-columns: repeat(4, minmax(180px, 1fr)); gap: 12px; padding: 16px; align-items: start; }
+  .col { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 8px; min-height: 160px; }
+  .col.over { border-color: var(--accent); }
+  .col h3 { margin: 2px 6px 8px; font-size: 12px; text-transform: uppercase; letter-spacing: .08em; color: var(--dim); display: flex; }
+  .col h3 span { margin-left: auto; font-family: var(--mono); }
+  .card { display: block; width: 100%; text-align: left; background: var(--panel2); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; margin-bottom: 6px; cursor: grab; }
+  .card .t { overflow-wrap: anywhere; }
+  .card .meta { margin-top: 4px; font-size: 11px; color: var(--dim); display: flex; gap: 8px; flex-wrap: wrap; }
+
+  /* sticky notes */
+  #notesView { display: flex; flex-direction: column; overflow: hidden; }
+  #noteBoard { flex: 1; overflow: auto; }
+  #noteInner { position: relative; width: 2400px; height: 1600px; background-image: radial-gradient(var(--line) 1px, transparent 1px); background-size: 24px 24px; }
+  .note { position: absolute; width: 190px; height: 190px; border-radius: 3px; box-shadow: 3px 5px 0 rgba(0,0,0,.45); display: flex; flex-direction: column; color: #1a1a14; }
+  .note .grip { height: 22px; cursor: move; display: flex; justify-content: flex-end; background: rgba(0,0,0,.1); touch-action: none; }
+  .note .grip button { background: none; border: 0; color: #1a1a14; padding: 0 8px; font-size: 14px; line-height: 22px; }
+  .note textarea { flex: 1; resize: none; border: 0; background: none; padding: 8px 10px; color: #1a1a14; font: 15px/1.35 "Comic Sans MS", "Segoe Print", cursive; outline-offset: -2px; }
+  .swatch { width: 26px; height: 26px; padding: 0; border-radius: 4px; }
+
+  /* chat */
   aside { display: flex; flex-direction: column; min-height: 0; border-left: 1px solid var(--line); background: var(--panel); }
+  #chatHead { padding: 10px 12px; border-bottom: 1px solid var(--line); font: 700 14px var(--mono); }
   #log { flex: 1; overflow-y: auto; padding: 12px; }
   .msg { margin-bottom: 10px; overflow-wrap: anywhere; white-space: pre-wrap; }
   .msg .who { font-weight: 600; margin-right: 6px; }
+  .msg .when { color: var(--dim); font-size: 11px; margin-right: 6px; }
   .msg.me .who { color: var(--accent); }
   .msg.sys { color: var(--dim); font-style: italic; }
   .code { position: relative; margin: 6px 0; }
   .code pre { margin: 0; background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 10px; overflow-x: auto; font: 12.5px/1.5 var(--mono); white-space: pre; }
   .code button { position: absolute; right: 6px; top: 6px; padding: 2px 8px; font-size: 11px; }
+  #typing { height: 18px; padding: 0 12px; color: var(--dim); font-size: 12px; font-style: italic; }
+  #fun { display: flex; flex-wrap: wrap; gap: 4px; padding: 0 12px 8px; }
+  #fun button { padding: 4px 8px; font-size: 12px; }
   #chatIn { margin: 0 12px 12px; resize: none; height: 68px; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; font-family: var(--mono); font-size: 13px; }
 
   footer { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 16px; border-top: 1px solid var(--line); background: var(--panel); }
   footer label { color: var(--dim); font-size: 12px; display: flex; align-items: center; gap: 6px; }
   footer .spacer { flex: 1; }
   input[type=range] { width: 90px; accent-color: var(--accent); }
-  #micSel, #spkSel { max-width: 180px; }
-  .chip { padding: 2px 10px; border: 1px solid var(--line); border-radius: 999px; font-size: 12px; color: var(--dim); transition: all .1s; }
-  .chip[hidden] { display: none; }
-  .chip.talk { border-color: var(--accent); color: var(--accent); box-shadow: 0 0 0 3px rgba(182,242,74,.22); }
-  #timer { color: var(--dim); font: 12px var(--mono); }
-  #typing { height: 18px; padding: 0 12px; color: var(--dim); font-size: 12px; font-style: italic; }
-  #fun { display: flex; flex-wrap: wrap; gap: 4px; padding: 0 12px 8px; }
-  #fun button { padding: 4px 8px; font-size: 12px; }
-  .float { position: absolute; bottom: 10px; font-size: 44px; pointer-events: none; animation: rise 2.2s ease-out forwards; }
-  @keyframes rise { to { transform: translateY(-340px) rotate(12deg); opacity: 0; } }
+  #micSel, #spkSel { max-width: 170px; }
   #meter { width: 64px; height: 10px; background: var(--bg); border: 1px solid var(--line); border-radius: 5px; overflow: hidden; display: inline-block; }
   #meterBar { display: block; height: 100%; width: 0; background: var(--accent); transition: width .08s linear; }
 
-  @media (max-width: 820px) {
-    #app { grid-template-columns: 1fr; grid-template-rows: auto 1fr 240px auto; }
-    aside { border-left: 0; border-top: 1px solid var(--line); }
+  /* modal form */
+  dialog { background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 12px; padding: 20px; width: min(420px, 92vw); }
+  dialog::backdrop { background: rgba(0,0,0,.6); }
+  dialog h3 { margin: 0 0 12px; font: 700 16px var(--mono); }
+  dialog label { display: block; margin-top: 10px; color: var(--dim); font-size: 12px; }
+  dialog input, dialog select, dialog textarea { display: block; width: 100%; margin-top: 4px; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; color: var(--text); }
+  dialog .row { display: flex; gap: 8px; margin-top: 18px; }
+  dialog .row .spacer { flex: 1; }
+
+  @media (max-width: 900px) {
+    #app { --navw: 150px; grid-template-columns: var(--navw) minmax(0, 1fr); grid-template-rows: auto 1fr var(--chath) auto; }
+    aside { grid-column: 1 / -1; grid-row: 3; border-left: 0; border-top: 1px solid var(--line); }
+    footer { grid-row: 4; }
+    #board { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   }
 </style>
 </head>
@@ -93,13 +181,14 @@
 <div id="join">
   <form id="joinForm">
     <h1>fuf<span>cord</span></h1>
-    <p>Two people. Sharp screens. No mush.</p>
+    <p>Two people. Sharp screens. One tiny game studio.</p>
     <label for="nameIn">Your name</label>
     <input id="nameIn" maxlength="24" required autocomplete="off">
     <label for="roomIn">Room code</label>
     <input id="roomIn" maxlength="40" required autocomplete="off" placeholder="something only you two know">
     <button class="on" type="submit">Join</button>
-    <small>Both of you open this file in Chrome or Edge and type the same room code. The code is the lock, so make it weird.</small>
+    <button class="installBtn" type="button" hidden>Install as desktop app</button>
+    <small>Both of you use the same room code. It's the lock on your calls and the name of your shared workspace, so make it weird and keep using the same one.</small>
   </form>
 </div>
 
@@ -111,20 +200,80 @@
     <span id="timer"></span>
     <span id="meChip" class="chip"></span>
     <span id="friendChip" class="chip" hidden></span>
-    <span id="ver">v1.1.0</span>
+    <span class="right">
+      <button id="navTog" class="small" type="button" aria-pressed="true">Tabs</button>
+      <button id="chatTog" class="small" type="button" aria-pressed="true">Chat</button>
+      <button class="installBtn small" type="button" hidden>Install app</button>
+      <span id="ver">v2.0.0</span>
+    </span>
   </header>
 
-  <div id="stage">
-    <div id="empty"><big>Nobody's sharing</big>Hit "Share screen" and your friend sees it here at native resolution.</div>
-    <video id="remoteVideo" autoplay playsinline></video>
-    <div id="remoteStats" class="badge"></div>
-    <div id="localWrap">
-      <video id="localVideo" autoplay playsinline muted></video>
-      <div id="localStats" class="badge">you</div>
+  <nav aria-label="Workspace">
+    <h4>Call</h4>
+    <button class="navItem" data-view="screen"><span class="name">Screen share</span><span class="live" id="liveTag" hidden>LIVE</span></button>
+    <h4>Chat rooms <button id="addChBtn" title="New chat room" aria-label="New chat room">+</button></h4>
+    <div id="chList"></div>
+    <h4>Team</h4>
+    <button class="navItem" data-view="cal"><span class="name">Calendar</span></button>
+    <button class="navItem" data-view="sprint"><span class="name">Sprints</span></button>
+    <button class="navItem" data-view="notes"><span class="name">Sticky notes</span></button>
+  </nav>
+
+  <main>
+    <div id="stage" class="view" data-name="screen">
+      <div id="empty"><big>Nobody's sharing</big>Hit "Share screen" and your friend sees it here at native resolution.</div>
+      <video id="remoteVideo" autoplay playsinline></video>
+      <div id="remoteStats" class="badge"></div>
+      <div id="theaterBar">
+        <button id="theaterMute" class="small" type="button">Mute mic</button>
+        <button id="theaterPip" class="small" type="button">Float on top</button>
+        <button id="theaterExit" class="small on" type="button">Exit theater (Esc)</button>
+      </div>
+      <div id="localWrap">
+        <video id="localVideo" autoplay playsinline muted></video>
+        <div id="localStats" class="badge">you</div>
+      </div>
     </div>
-  </div>
+
+    <div id="calView" class="view" data-name="cal" hidden>
+      <div class="toolbar">
+        <h2 id="calTitle"></h2>
+        <button id="calPrev" aria-label="Previous month">‹</button>
+        <button id="calToday">Today</button>
+        <button id="calNext" aria-label="Next month">›</button>
+        <span class="spacer"></span>
+        <button id="calAdd" class="on">New event</button>
+      </div>
+      <div id="calGrid"></div>
+    </div>
+
+    <div id="sprintView" class="view" data-name="sprint" hidden>
+      <div class="toolbar">
+        <h2>Sprints</h2>
+        <select id="sprintSel" aria-label="Which sprint to show"></select>
+        <button id="sprintEdit">Edit sprint</button>
+        <span class="spacer"></span>
+        <button id="sprintNew">New sprint</button>
+        <button id="taskNew" class="on">New task</button>
+      </div>
+      <div id="sprintInfo"></div>
+      <div id="board"></div>
+    </div>
+
+    <div id="notesView" class="view" data-name="notes" hidden>
+      <div class="toolbar">
+        <h2>Sticky notes</h2>
+        <span class="hint">Add one:</span>
+        <span id="swatches"></span>
+        <span class="spacer"></span>
+        <span class="hint">Drag by the top strip. Everything syncs to your friend.</span>
+      </div>
+      <div id="noteBoard"><div id="noteInner"></div></div>
+    </div>
+  </main>
 
   <aside>
+    <div id="chatHead"># general</div>
     <div id="log" aria-live="polite"></div>
     <div id="typing"></div>
     <div id="fun">
@@ -173,11 +322,14 @@
     <label>Friend vol <input id="volIn" type="range" min="0" max="1" step="0.05" value="1"></label>
     <button id="sfxBtn">Sounds on</button>
     <button id="snapBtn">Snapshot</button>
-    <button id="pipBtn">Pop out</button>
+    <button id="theaterBtn" title="Hide everything except the screen">Theater</button>
+    <button id="pipBtn" title="Small always-on-top window you can see over other apps">Float on top</button>
     <button id="fsBtn">Fullscreen</button>
   </footer>
   <audio id="remoteAudio" autoplay></audio>
 </div>
+
+<dialog id="dlg"><form id="dlgForm" method="dialog"></form></dialog>
 
 <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <script>
@@ -185,12 +337,456 @@
 const $ = id => document.getElementById(id);
 const PREFIX = "fufcord-v1-";
 
+/* tiny DOM builder: el("div", {class:"x", text:"hi", onclick:fn}, child, "text") */
+function el(tag, props, ...kids) {
+  const n = document.createElement(tag);
+  for (const k in (props || {})) {
+    const v = props[k];
+    if (k === "text") n.textContent = v;
+    else if (k === "class") n.className = v;
+    else if (k.startsWith("on")) n.addEventListener(k.slice(2), v);
+    else if (k in n) n[k] = v;
+    else n.setAttribute(k, v);
+  }
+  kids.forEach(c => { if (c != null) n.appendChild(typeof c === "string" ? document.createTextNode(c) : c); });
+  return n;
+}
+
 let peer = null, conn = null, otherId = null, myName = "", friendName = "Friend", room = "";
 let micStream = null, screenStream = null, micCall = null, screenCall = null;
 let remoteScreenCall = null, muted = false;
 let lastIn = null, lastOut = null;
 
-/* ---------- join ---------- */
+/* =====================================================================
+   Shared workspace data. Everything (chat rooms, messages, events,
+   sprints, tasks, notes) is one map of items saved on this computer.
+   When you two connect, both sides swap everything and keep whichever
+   copy of each item was edited last. No server holds any of it.
+   ===================================================================== */
+const TYPES = ["channel", "msg", "event", "sprint", "task", "note"];
+const STATUSES = [["backlog", "Backlog"], ["todo", "To do"], ["doing", "Doing"], ["done", "Done"]];
+const NOTE_COLORS = ["#ffe066", "#ff9ecb", "#9be7ff", "#b6f24a", "#ffb86b"];
+let db = {}, dbKey = "", seenKey = "", lastSeen = {}, saveT = 0, saveWarned = false;
+
+function str(v, n) { return typeof v === "string" ? v.slice(0, n) : ""; }
+function num(v, lo, hi) { v = +v; return isFinite(v) ? Math.max(lo, Math.min(hi, v)) : lo; }
+
+/* Never trust what comes over the wire: rebuild each item field by field. */
+function clean(r) {
+  if (!r || typeof r !== "object" || typeof r.id !== "string" || !/^[\w-]{1,64}$/.test(r.id)) return null;
+  if (!TYPES.includes(r.type) || typeof r.u !== "number" || !isFinite(r.u)) return null;
+  const o = { id: r.id, type: r.type, u: Math.min(r.u, Date.now() + 60000) };
+  if (r.del) { o.del = true; return o; }
+  switch (r.type) {
+    case "channel": o.name = str(r.name, 24); break;
+    case "msg": o.ch = str(r.ch, 64); o.who = str(r.who, 24); o.text = str(r.text, 20000); o.ts = num(r.ts, 0, 9e15); break;
+    case "event": o.date = str(r.date, 10); o.time = str(r.time, 5); o.title = str(r.title, 120); o.notes = str(r.notes, 2000); break;
+    case "sprint": o.name = str(r.name, 60); o.start = str(r.start, 10); o.end = str(r.end, 10); o.goal = str(r.goal, 500); break;
+    case "task":
+      o.title = str(r.title, 160); o.notes = str(r.notes, 4000);
+      o.status = STATUSES.some(s => s[0] === r.status) ? r.status : "backlog";
+      o.sprint = str(r.sprint, 64); o.who = str(r.who, 24); o.ts = num(r.ts, 0, 9e15); break;
+    case "note":
+      o.text = str(r.text, 2000); o.color = NOTE_COLORS.includes(r.color) ? r.color : NOTE_COLORS[0];
+      o.x = num(r.x, 0, 2200); o.y = num(r.y, 0, 1400); break;
+  }
+  return o;
+}
+
+function loadDb() {
+  db = {};
+  try {
+    const raw = JSON.parse(localStorage.getItem(dbKey) || "{}") || {};
+    Object.keys(raw).forEach(k => { const it = clean(raw[k]); if (it) db[it.id] = it; });
+  } catch (e) {}
+  if (!db["ch-general"]) db["ch-general"] = { id: "ch-general", type: "channel", name: "general", u: 1 };
+  try { lastSeen = JSON.parse(localStorage.getItem(seenKey) || "{}") || {}; } catch (e) { lastSeen = {}; }
+}
+function saveDb() {
+  clearTimeout(saveT);
+  saveT = setTimeout(() => {
+    try { localStorage.setItem(dbKey, JSON.stringify(db)); }
+    catch (e) { if (!saveWarned) { saveWarned = true; sys("This computer's storage for Fufcord is full, so new changes may not be saved here."); } }
+  }, 300);
+}
+function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 8); }
+function all(type) { return Object.values(db).filter(i => i.type === type && !i.del); }
+function put(item) {
+  item.u = Date.now();
+  db[item.id] = item;
+  saveDb();
+  if (conn && conn.open) conn.send({ t: "put", item });
+  changed(item, true);
+}
+function remove(id) { const it = db[id]; if (it) put({ id, type: it.type, del: true }); }
+function merge(raw) {
+  const it = clean(raw);
+  if (!it) return null;
+  const cur = db[it.id];
+  if (cur && cur.u >= it.u) return null;
+  db[it.id] = it;
+  return it;
+}
+function sendAll() {
+  if (!conn || !conn.open) return;
+  const items = Object.values(db);
+  for (let i = 0; i < items.length; i += 150) conn.send({ t: "sync", items: items.slice(i, i + 150) });
+}
+function changed(it, mine) {
+  if (it.type === "channel") { if (!db[curCh] || db[curCh].del) openChannel("ch-general"); renderNav(); renderChat(); }
+  else if (it.type === "msg") {
+    if (it.ch === curCh && !it.del) { appendMsg(it); if (!document.hidden) markSeen(); }
+    else if (it.del) renderChat();
+    renderNav();
+  }
+  else if (it.type === "event") renderCal();
+  else if (it.type === "sprint") { renderCal(); renderSprints(); }
+  else if (it.type === "task") renderSprints();
+  else if (it.type === "note") renderNotes();
+}
+function renderAll() { renderNav(); renderChat(); renderCal(); renderSprints(); renderNotes(); }
+
+/* ---------- generic pop-up form ---------- */
+function openForm(title, fields, onSave, onDelete) {
+  const dlg = $("dlg"), form = $("dlgForm"), inputs = {};
+  form.textContent = "";
+  form.appendChild(el("h3", { text: title }));
+  fields.forEach(f => {
+    let inp;
+    if (f.type === "select") { inp = el("select"); f.options.forEach(o => inp.appendChild(el("option", { value: o[0], text: o[1] }))); }
+    else if (f.type === "textarea") inp = el("textarea", { rows: 4 });
+    else inp = el("input", { type: f.type || "text" });
+    if (f.max) inp.maxLength = f.max;
+    if (f.required) inp.required = true;
+    inp.value = f.value || "";
+    inputs[f.key] = inp;
+    form.appendChild(el("label", null, f.label, inp));
+  });
+  const row = el("div", { class: "row" });
+  if (onDelete) row.appendChild(el("button", { type: "button", class: "warn", text: "Delete", onclick: () => { dlg.close(); onDelete(); } }));
+  row.appendChild(el("span", { class: "spacer" }));
+  row.appendChild(el("button", { type: "button", text: "Cancel", onclick: () => dlg.close() }));
+  row.appendChild(el("button", { type: "submit", class: "on", text: "Save" }));
+  form.appendChild(row);
+  form.onsubmit = ev => {
+    ev.preventDefault();
+    const v = {};
+    Object.keys(inputs).forEach(k => v[k] = inputs[k].value.trim());
+    dlg.close();
+    onSave(v);
+  };
+  dlg.showModal();
+}
+
+/* ---------- date helpers ---------- */
+function ymd(d) { return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); }
+function parseYmd(s) { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s || ""); return m ? new Date(+m[1], +m[2] - 1, +m[3]) : null; }
+function niceDate(s) { const d = parseYmd(s); return d ? d.toLocaleDateString([], { month: "short", day: "numeric" }) : "?"; }
+
+/* =====================================================================
+   Views + nav
+   ===================================================================== */
+let curView = "screen", curCh = "ch-general";
+function setView(name) {
+  curView = name;
+  document.querySelectorAll(".view").forEach(v => v.hidden = v.dataset.name !== name);
+  if (name === "screen") $("liveTag").hidden = true;
+  renderNav();
+}
+function hasUnread(chId) {
+  const seen = lastSeen[chId] || 0;
+  return Object.values(db).some(i => i.type === "msg" && !i.del && i.ch === chId && i.ts > seen && i.who !== myName);
+}
+function markSeen() {
+  lastSeen[curCh] = Date.now();
+  try { localStorage.setItem(seenKey, JSON.stringify(lastSeen)); } catch (e) {}
+}
+function renderNav() {
+  document.querySelectorAll("nav .navItem[data-view]").forEach(b => b.classList.toggle("active", b.dataset.view === curView));
+  const list = $("chList");
+  list.textContent = "";
+  all("channel").sort((a, b) => (a.id === "ch-general" ? -1 : b.id === "ch-general" ? 1 : a.name.localeCompare(b.name))).forEach(ch => {
+    const b = el("div", { class: "navItem" + (ch.id === curCh ? " active" : ""), role: "button", tabIndex: 0,
+      onclick: () => openChannel(ch.id),
+      onkeydown: ev => { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); openChannel(ch.id); } } },
+      el("span", { class: "name", text: "# " + ch.name }));
+    if (ch.id !== curCh && hasUnread(ch.id)) b.appendChild(el("span", { class: "dot", title: "Unread" }));
+    if (ch.id !== "ch-general") b.appendChild(el("button", { class: "edit", text: "⋯", title: "Rename or delete", "aria-label": "Rename or delete " + ch.name,
+      onclick: ev => { ev.stopPropagation(); editChannel(ch); } }));
+    list.appendChild(b);
+  });
+}
+function chName(v) { return v.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 24); }
+function editChannel(ch) {
+  openForm(ch ? "Edit chat room" : "New chat room",
+    [{ key: "name", label: "Name", value: ch ? ch.name : "", required: true, max: 24 }],
+    v => {
+      const name = chName(v.name);
+      if (!name) return;
+      if (ch) put(Object.assign({}, ch, { name }));
+      else { const id = "ch-" + uid(); put({ id, type: "channel", name }); openChannel(id); }
+    },
+    ch ? () => remove(ch.id) : null);
+}
+function openChannel(id) {
+  curCh = (db[id] && !db[id].del) ? id : "ch-general";
+  renderChat(); renderNav();
+  $("chatIn").focus();
+}
+
+/* =====================================================================
+   Chat
+   ===================================================================== */
+function sys(text) {
+  $("log").appendChild(el("div", { class: "msg sys", text }));
+  $("log").scrollTop = $("log").scrollHeight;
+}
+function whenText(ts) {
+  const d = new Date(ts), t = d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+  return ymd(d) === ymd(new Date()) ? t : d.toLocaleDateString([], { month: "short", day: "numeric" }) + " " + t;
+}
+function appendMsg(m) {
+  const d = el("div", { class: "msg" + (m.who === myName ? " me" : "") },
+    el("span", { class: "who", text: m.who || "?" }), el("span", { class: "when", text: whenText(m.ts) }));
+  m.text.split("```").forEach((part, i) => {
+    if (i % 2 === 0) { if (part) d.appendChild(document.createTextNode(i ? part.replace(/^\n/, "") : part)); return; }
+    const code = part.replace(/^[a-zA-Z0-9+#-]*\n/, "").replace(/\n$/, "");
+    const btn = el("button", { type: "button", text: "Copy", onclick: () => {
+      navigator.clipboard.writeText(code).then(() => { btn.textContent = "Copied"; setTimeout(() => btn.textContent = "Copy", 1200); }).catch(() => {});
+    } });
+    d.appendChild(el("div", { class: "code" }, el("pre", { text: code }), btn));
+  });
+  $("log").appendChild(d);
+  $("log").scrollTop = $("log").scrollHeight;
+}
+function renderChat() {
+  const ch = db[curCh];
+  $("chatHead").textContent = "# " + (ch && !ch.del ? ch.name : "general");
+  $("log").textContent = "";
+  all("msg").filter(m => m.ch === curCh).sort((a, b) => a.ts - b.ts).slice(-300).forEach(appendMsg);
+  if (!document.hidden) markSeen();
+}
+$("chatIn").addEventListener("keydown", ev => {
+  if (ev.key !== "Enter" || ev.shiftKey) return;
+  ev.preventDefault();
+  const text = $("chatIn").value.trim();
+  if (!text) return;
+  put({ id: uid(), type: "msg", ch: curCh, who: myName, text, ts: Date.now() });
+  $("chatIn").value = "";
+});
+$("chatIn").addEventListener("input", () => {
+  if (conn && conn.open && Date.now() - lastTypingSent > 2000) { lastTypingSent = Date.now(); conn.send({ t: "typing" }); }
+});
+
+/* =====================================================================
+   Calendar
+   ===================================================================== */
+let calY = new Date().getFullYear(), calM = new Date().getMonth();
+function editEvent(ev, date) {
+  openForm(ev ? "Edit event" : "New event", [
+    { key: "title", label: "What", value: ev ? ev.title : "", required: true, max: 120 },
+    { key: "date", label: "Date", type: "date", value: ev ? ev.date : date, required: true },
+    { key: "time", label: "Time (optional)", type: "time", value: ev ? ev.time : "" },
+    { key: "notes", label: "Notes", type: "textarea", value: ev ? ev.notes : "", max: 2000 }
+  ], v => put(Object.assign({ id: ev ? ev.id : uid(), type: "event" }, v)),
+  ev ? () => remove(ev.id) : null);
+}
+function renderCal() {
+  $("calTitle").textContent = new Date(calY, calM, 1).toLocaleDateString([], { month: "long", year: "numeric" });
+  const g = $("calGrid"), today = ymd(new Date()), events = all("event"), sprints = all("sprint");
+  g.textContent = "";
+  ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].forEach(d => g.appendChild(el("div", { class: "dow", text: d })));
+  const lead = new Date(calY, calM, 1).getDay(), days = new Date(calY, calM + 1, 0).getDate();
+  for (let i = 0; i < lead; i++) g.appendChild(el("div", { class: "day blank" }));
+  for (let d = 1; d <= days; d++) {
+    const date = ymd(new Date(calY, calM, d));
+    const cell = el("div", { class: "day" + (date === today ? " today" : ""), onclick: () => editEvent(null, date) },
+      el("span", { class: "num", text: String(d) }));
+    sprints.forEach(s => {
+      if (s.start && s.end && date >= s.start && date <= s.end) cell.classList.add("insprint");
+      if (date === s.start) cell.appendChild(el("span", { class: "ev mark", text: "▶ " + s.name + " starts" }));
+      if (date === s.end) cell.appendChild(el("span", { class: "ev mark", text: "■ " + s.name + " ends" }));
+    });
+    events.filter(e => e.date === date).sort((a, b) => (a.time || "").localeCompare(b.time || "")).forEach(e => {
+      cell.appendChild(el("button", { class: "ev", text: (e.time ? e.time + " " : "") + e.title, title: e.notes || e.title,
+        onclick: x => { x.stopPropagation(); editEvent(e); } }));
+    });
+    g.appendChild(cell);
+  }
+  const tail = (7 - (lead + days) % 7) % 7;
+  for (let i = 0; i < tail; i++) g.appendChild(el("div", { class: "day blank" }));
+}
+$("calPrev").addEventListener("click", () => { if (--calM < 0) { calM = 11; calY--; } renderCal(); });
+$("calNext").addEventListener("click", () => { if (++calM > 11) { calM = 0; calY++; } renderCal(); });
+$("calToday").addEventListener("click", () => { const n = new Date(); calY = n.getFullYear(); calM = n.getMonth(); renderCal(); });
+$("calAdd").addEventListener("click", () => editEvent(null, ymd(new Date())));
+
+/* =====================================================================
+   Sprints + task board
+   ===================================================================== */
+let curSprint = "all";
+function people() {
+  const s = new Set([myName]);
+  if (conn) s.add(friendName);
+  Object.values(db).forEach(i => { if (!i.del && (i.type === "msg" || i.type === "task") && i.who) s.add(i.who); });
+  return Array.from(s).slice(0, 12);
+}
+function editSprint(sp) {
+  const start = new Date(), end = new Date(Date.now() + 13 * 864e5);
+  openForm(sp ? "Edit sprint" : "New sprint", [
+    { key: "name", label: "Name", value: sp ? sp.name : "", required: true, max: 60 },
+    { key: "start", label: "Starts", type: "date", value: sp ? sp.start : ymd(start), required: true },
+    { key: "end", label: "Ends", type: "date", value: sp ? sp.end : ymd(end), required: true },
+    { key: "goal", label: "Goal", type: "textarea", value: sp ? sp.goal : "", max: 500 }
+  ], v => {
+    if (v.end < v.start) { const t = v.start; v.start = v.end; v.end = t; }
+    const id = sp ? sp.id : uid();
+    put(Object.assign({ id, type: "sprint" }, v));
+    curSprint = id; renderSprints();
+  }, sp ? () => { curSprint = "all"; remove(sp.id); } : null);
+}
+function editTask(t) {
+  const sprintOpts = [["", "No sprint"]].concat(all("sprint").sort((a, b) => a.start.localeCompare(b.start)).map(s => [s.id, s.name]));
+  const defSprint = db[curSprint] && !db[curSprint].del ? curSprint : "";
+  openForm(t ? "Edit task" : "New task", [
+    { key: "title", label: "Task", value: t ? t.title : "", required: true, max: 160 },
+    { key: "notes", label: "Details", type: "textarea", value: t ? t.notes : "", max: 4000 },
+    { key: "status", label: "Status", type: "select", options: STATUSES, value: t ? t.status : (defSprint ? "todo" : "backlog") },
+    { key: "who", label: "Who", type: "select", options: [["", "Anyone"]].concat(people().map(p => [p, p])), value: t ? t.who : "" },
+    { key: "sprint", label: "Sprint", type: "select", options: sprintOpts, value: t ? t.sprint : defSprint }
+  ], v => put(Object.assign({ id: t ? t.id : uid(), type: "task", ts: t ? t.ts : Date.now() }, v)),
+  t ? () => remove(t.id) : null);
+}
+function renderSprints() {
+  const sprints = all("sprint").sort((a, b) => b.start.localeCompare(a.start));
+  if (curSprint !== "all" && curSprint !== "none" && !(db[curSprint] && !db[curSprint].del)) curSprint = "all";
+  const sel = $("sprintSel");
+  sel.textContent = "";
+  sel.appendChild(el("option", { value: "all", text: "All tasks" }));
+  sprints.forEach(s => sel.appendChild(el("option", { value: s.id, text: s.name })));
+  sel.appendChild(el("option", { value: "none", text: "Not in a sprint" }));
+  sel.value = curSprint;
+  const sp = db[curSprint] && db[curSprint].type === "sprint" && !db[curSprint].del ? db[curSprint] : null;
+  $("sprintEdit").disabled = !sp;
+
+  const tasks = all("task").filter(t => {
+    if (curSprint === "all") return true;
+    if (curSprint === "none") return !t.sprint || !db[t.sprint] || db[t.sprint].del;
+    return t.sprint === curSprint;
+  }).sort((a, b) => a.ts - b.ts);
+
+  const info = $("sprintInfo");
+  info.textContent = "";
+  const done = tasks.filter(t => t.status === "done").length;
+  if (sp) {
+    const end = parseYmd(sp.end), startD = parseYmd(sp.start), now = new Date();
+    let left = "";
+    if (end && startD) {
+      const d = Math.ceil((end.getTime() + 864e5 - now.getTime()) / 864e5);
+      left = now < startD ? "starts " + niceDate(sp.start) : d > 0 ? d + (d === 1 ? " day left" : " days left") : "ended";
+    }
+    info.appendChild(el("div", null, el("b", { text: sp.name }), " · " + niceDate(sp.start) + " → " + niceDate(sp.end) + (left ? " · " + left : "") + " · " + done + "/" + tasks.length + " done"));
+    if (sp.goal) info.appendChild(el("div", { text: "Goal: " + sp.goal }));
+  } else {
+    info.appendChild(el("div", { text: done + "/" + tasks.length + " done" }));
+  }
+  const fill = el("i"); fill.style.width = (tasks.length ? Math.round(done / tasks.length * 100) : 0) + "%";
+  info.appendChild(el("div", { class: "bar" }, fill));
+
+  const board = $("board");
+  board.textContent = "";
+  STATUSES.forEach(st => {
+    const mine = tasks.filter(t => t.status === st[0]);
+    const col = el("div", { class: "col",
+      ondragover: ev => { ev.preventDefault(); col.classList.add("over"); },
+      ondragleave: () => col.classList.remove("over"),
+      ondrop: ev => {
+        ev.preventDefault(); col.classList.remove("over");
+        const t = db[ev.dataTransfer.getData("text/plain")];
+        if (t && t.type === "task" && !t.del && t.status !== st[0]) put(Object.assign({}, t, { status: st[0] }));
+      } },
+      el("h3", null, st[1], el("span", { text: String(mine.length) })));
+    mine.forEach(t => {
+      const meta = el("div", { class: "meta" });
+      if (t.who) meta.appendChild(el("span", { text: "@" + t.who }));
+      if (curSprint === "all" && t.sprint && db[t.sprint] && !db[t.sprint].del) meta.appendChild(el("span", { text: db[t.sprint].name }));
+      col.appendChild(el("button", { class: "card", draggable: true, title: t.notes || "",
+        ondragstart: ev => ev.dataTransfer.setData("text/plain", t.id),
+        onclick: () => editTask(t) },
+        el("div", { class: "t", text: t.title }), meta));
+    });
+    board.appendChild(col);
+  });
+}
+$("sprintSel").addEventListener("change", () => { curSprint = $("sprintSel").value; renderSprints(); });
+$("sprintNew").addEventListener("click", () => editSprint(null));
+$("sprintEdit").addEventListener("click", () => { const sp = db[curSprint]; if (sp && sp.type === "sprint" && !sp.del) editSprint(sp); });
+$("taskNew").addEventListener("click", () => editTask(null));
+
+/* =====================================================================
+   Sticky notes
+   ===================================================================== */
+const noteEls = new Map();
+let dragNote = null;
+function makeNote(id) {
+  const ta = el("textarea", { maxLength: 2000, placeholder: "…", "aria-label": "Note text" });
+  const grip = el("div", { class: "grip" },
+    el("button", { type: "button", text: "✕", title: "Delete note", "aria-label": "Delete note", onclick: () => remove(id) }));
+  const box = el("div", { class: "note" }, grip, ta);
+  let t = 0;
+  ta.addEventListener("input", () => {
+    clearTimeout(t);
+    t = setTimeout(() => { const cur = db[id]; if (cur && !cur.del) put(Object.assign({}, cur, { text: ta.value })); }, 400);
+  });
+  grip.addEventListener("pointerdown", ev => {
+    if (ev.target.closest("button")) return;
+    ev.preventDefault();
+    grip.setPointerCapture(ev.pointerId);
+    dragNote = id;
+    const sx = ev.clientX, sy = ev.clientY, ox = parseFloat(box.style.left) || 0, oy = parseFloat(box.style.top) || 0;
+    const move = e => {
+      box.style.left = num(ox + e.clientX - sx, 0, 2200) + "px";
+      box.style.top = num(oy + e.clientY - sy, 0, 1400) + "px";
+    };
+    const up = () => {
+      grip.removeEventListener("pointermove", move); grip.removeEventListener("pointerup", up); grip.removeEventListener("pointercancel", up);
+      dragNote = null;
+      const cur = db[id];
+      if (cur && !cur.del) put(Object.assign({}, cur, { x: parseFloat(box.style.left) || 0, y: parseFloat(box.style.top) || 0 }));
+    };
+    grip.addEventListener("pointermove", move); grip.addEventListener("pointerup", up); grip.addEventListener("pointercancel", up);
+  });
+  $("noteInner").appendChild(box);
+  noteEls.set(id, box);
+  return box;
+}
+function renderNotes() {
+  const live = new Set();
+  all("note").forEach(n => {
+    live.add(n.id);
+    const box = noteEls.get(n.id) || makeNote(n.id);
+    if (dragNote !== n.id) { box.style.left = n.x + "px"; box.style.top = n.y + "px"; }
+    box.style.background = n.color;
+    const ta = box.querySelector("textarea");
+    if (document.activeElement !== ta && ta.value !== n.text) ta.value = n.text;
+  });
+  noteEls.forEach((box, id) => { if (!live.has(id)) { box.remove(); noteEls.delete(id); } });
+}
+NOTE_COLORS.forEach(c => {
+  const b = el("button", { class: "swatch", type: "button", title: "Add a note", "aria-label": "Add a note", onclick: () => {
+    const sc = $("noteBoard"), id = uid();
+    put({ id, type: "note", text: "", color: c,
+      x: num(sc.scrollLeft + 40 + Math.random() * 200, 0, 2200), y: num(sc.scrollTop + 30 + Math.random() * 140, 0, 1400) });
+    const box = noteEls.get(id);
+    if (box) box.querySelector("textarea").focus();
+  } });
+  b.style.background = c;
+  $("swatches").appendChild(b);
+});
+
+/* =====================================================================
+   Join
+   ===================================================================== */
 try {
   $("nameIn").value = localStorage.getItem("fc_name") || "";
   $("roomIn").value = localStorage.getItem("fc_room") || "";
@@ -201,21 +797,47 @@ $("joinForm").addEventListener("submit", async ev => {
   myName = $("nameIn").value.trim() || "Me";
   room = $("roomIn").value.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
   if (!room) { $("roomIn").focus(); return; }
-  if (typeof Peer === "undefined") { alert("Couldn't load the connection library. Check your internet and reload."); return; }
   try { localStorage.setItem("fc_name", myName); localStorage.setItem("fc_room", $("roomIn").value.trim()); } catch (e) {}
+  dbKey = "fuf_db_" + room; seenKey = "fuf_seen_" + room;
+  loadDb();
+  const today = ymd(new Date()), active = all("sprint").find(s => s.start <= today && today <= s.end);
+  if (active) curSprint = active.id;
   $("join").hidden = true; $("app").hidden = false;
   $("roomLabel").textContent = "#" + room;
   $("meChip").textContent = myName;
+  setView("screen");
+  renderAll();
+  if (typeof Peer === "undefined") { setStatus("Offline: can't reach the connection service. Your workspace still works and will sync later."); return; }
   await getMic();
   openPeer("a");
 });
 
+document.querySelectorAll("nav .navItem[data-view]").forEach(b => b.addEventListener("click", () => setView(b.dataset.view)));
+$("addChBtn").addEventListener("click", () => editChannel(null));
+
+/* install as a desktop app (Chrome / Edge) */
+let deferredInstall = null;
+window.addEventListener("beforeinstallprompt", e => {
+  e.preventDefault(); deferredInstall = e;
+  document.querySelectorAll(".installBtn").forEach(b => b.hidden = false);
+});
+document.querySelectorAll(".installBtn").forEach(b => b.addEventListener("click", async () => {
+  if (!deferredInstall) return;
+  deferredInstall.prompt();
+  try { await deferredInstall.userChoice; } catch (e) {}
+  deferredInstall = null;
+  document.querySelectorAll(".installBtn").forEach(x => x.hidden = true);
+}));
+if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(() => {});
+
+/* =====================================================================
+   Audio devices, meter, sounds
+   ===================================================================== */
 function micConstraints(id) {
   const a = { echoCancellation: true, noiseSuppression: true, autoGainControl: true };
   if (id) a.deviceId = { exact: id };
   return { audio: a };
 }
-
 async function getMic() {
   let saved = "";
   try { saved = localStorage.getItem("fc_mic") || ""; } catch (e) {}
@@ -232,17 +854,11 @@ async function getMic() {
   try { spk = localStorage.getItem("fc_spk") || ""; } catch (e) {}
   if (spk) applySink(spk);
 }
-
 function fillSel(sel, list, cur, word) {
   sel.textContent = "";
-  list.forEach((d, i) => {
-    const o = document.createElement("option");
-    o.value = d.deviceId; o.textContent = d.label || word + " " + (i + 1);
-    sel.appendChild(o);
-  });
+  list.forEach((d, i) => sel.appendChild(el("option", { value: d.deviceId, text: d.label || word + " " + (i + 1) })));
   if (cur && list.some(d => d.deviceId === cur)) sel.value = cur;
 }
-
 async function listDevices() {
   let devs = [];
   try { devs = await navigator.mediaDevices.enumerateDevices(); } catch (e) { return; }
@@ -264,25 +880,30 @@ async function switchMic(id) {
   $("muteBtn").disabled = false;
   try { localStorage.setItem("fc_mic", id); } catch (e) {}
   startMeter();
-  startMicCall(); // re-send to friend on the new device
+  startMicCall();
   const o = $("micSel").selectedOptions[0];
   sys("Mic set to " + (o ? o.textContent : "new device") + ".");
 }
-
 function applySink(id) {
-  [$("remoteAudio"), $("remoteVideo")].forEach(el => {
-    if (el.setSinkId) el.setSinkId(id).catch(() => {});
-  });
+  [$("remoteAudio"), $("remoteVideo")].forEach(v => { if (v.setSinkId) v.setSinkId(id).catch(() => {}); });
 }
 
-/* mic level meter, so you can see the chosen input is actually hearing you */
 let meterCtx = null, meterSrc = null, analyser = null, rAnalyser = null, rSrc = null;
 function actx() {
   if (!meterCtx) meterCtx = new (window.AudioContext || window.webkitAudioContext)();
   if (meterCtx.state === "suspended") meterCtx.resume();
   return meterCtx;
 }
-function watchRemote(stream) { // lights up your friend's name when they talk
+function startMeter() {
+  try {
+    actx();
+    if (!analyser) { analyser = meterCtx.createAnalyser(); analyser.fftSize = 512; }
+    if (meterSrc) meterSrc.disconnect();
+    meterSrc = meterCtx.createMediaStreamSource(micStream);
+    meterSrc.connect(analyser);
+  } catch (e) {}
+}
+function watchRemote(stream) {
   try {
     const c = actx();
     if (!rAnalyser) { rAnalyser = c.createAnalyser(); rAnalyser.fftSize = 512; }
@@ -298,16 +919,6 @@ function peakOf(an) {
   for (let i = 0; i < b.length; i++) pk = Math.max(pk, Math.abs(b[i] - 128));
   return pk;
 }
-function startMeter() {
-  try {
-    actx();
-    if (!analyser) { analyser = meterCtx.createAnalyser(); analyser.fftSize = 512; }
-    if (meterSrc) meterSrc.disconnect();
-    meterSrc = meterCtx.createMediaStreamSource(micStream);
-    meterSrc.connect(analyser);
-    if (meterCtx.state === "suspended") meterCtx.resume();
-  } catch (e) {}
-}
 setInterval(() => {
   if (analyser) {
     const pk = peakOf(analyser);
@@ -317,7 +928,6 @@ setInterval(() => {
   if (rAnalyser) $("friendChip").classList.toggle("talk", !!conn && peakOf(rAnalyser) > 8);
 }, 80);
 
-/* ---------- bells, whistles, etc. (all synthesized, no audio files) ---------- */
 let sfxOn = true, lastSfx = 0;
 try { sfxOn = localStorage.getItem("fc_sfx") !== "0"; } catch (e) {}
 function tone(f0, at, dur, o) {
@@ -357,23 +967,27 @@ function play(name) {
   try { SFX[name](); } catch (e) {}
 }
 function floatUp(txt) {
-  const s = document.createElement("span");
-  s.className = "float"; s.textContent = txt;
+  const s = el("span", { class: "float", text: txt });
   s.style.left = (10 + Math.random() * 80) + "%";
   $("stage").appendChild(s);
   setTimeout(() => s.remove(), 2300);
 }
 
-/* call timer + unread counter in the tab title */
 let connectedAt = 0, unread = 0, typingTimer = 0, lastTypingSent = 0;
 setInterval(() => {
   if (!connectedAt) { $("timer").textContent = ""; return; }
   const s = Math.floor((Date.now() - connectedAt) / 1000), m = Math.floor(s / 60), hh = Math.floor(m / 60);
   $("timer").textContent = (hh ? hh + ":" + String(m % 60).padStart(2, "0") : m) + ":" + String(s % 60).padStart(2, "0");
 }, 1000);
-document.addEventListener("visibilitychange", () => { if (!document.hidden) { unread = 0; document.title = "Fufcord"; } });
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden || !dbKey) return;
+  unread = 0; document.title = "Fufcord";
+  markSeen(); renderNav();
+});
 
-/* ---------- connection ---------- */
+/* =====================================================================
+   Connection
+   ===================================================================== */
 function setStatus(t, ok) { $("status").textContent = t; $("status").className = ok ? "ok" : ""; }
 
 function openPeer(slot) {
@@ -395,7 +1009,7 @@ function openPeer(slot) {
       else setStatus("Room is full (two people already in it)");
       return;
     }
-    if (err.type === "peer-unavailable") return; // friend just isn't here yet
+    if (err.type === "peer-unavailable") return;
     if (err.type === "browser-incompatible") { setStatus("This browser can't do WebRTC. Use Chrome or Edge."); return; }
     console.warn("peer error", err.type, err);
     if (!conn) setStatus("Connection trouble (" + err.type + ")");
@@ -407,6 +1021,7 @@ function setupConn(c) {
     if (conn && conn.open && conn !== c) { c.close(); return; }
     conn = c;
     c.send({ t: "hello", name: myName });
+    sendAll();
     setStatus("Connected", true);
     startMicCall();
     if (screenStream) startScreenCall();
@@ -441,11 +1056,22 @@ function onData(d) {
     if (!connectedAt) connectedAt = Date.now();
     play("join");
   }
-  else if (d.t === "chat") {
-    addMsg(friendName, String(d.text || "").slice(0, 20000), false);
-    $("typing").textContent = "";
-    play("msg");
-    if (document.hidden) { unread++; document.title = "(" + unread + ") Fufcord"; }
+  else if (d.t === "sync") {
+    if (!Array.isArray(d.items)) return;
+    let any = false;
+    d.items.slice(0, 500).forEach(r => { if (merge(r)) any = true; });
+    if (any) { saveDb(); renderAll(); }
+  }
+  else if (d.t === "put") {
+    const it = merge(d.item);
+    if (!it) return;
+    saveDb();
+    changed(it, false);
+    if (it.type === "msg" && !it.del) {
+      $("typing").textContent = "";
+      play("msg");
+      if (document.hidden) { unread++; document.title = "(" + unread + ") Fufcord"; }
+    }
   }
   else if (d.t === "typing") {
     $("typing").textContent = friendName + " is typing…";
@@ -461,17 +1087,19 @@ function onData(d) {
 }
 
 window.addEventListener("beforeunload", () => {
+  try { if (dbKey) localStorage.setItem(dbKey, JSON.stringify(db)); } catch (e) {}
   try { if (conn && conn.open) conn.send({ t: "bye" }); } catch (e) {}
   try { if (peer) peer.destroy(); } catch (e) {}
 });
 
-/* ---------- media: every stream is a one-way call ---------- */
+/* =====================================================================
+   Media: every stream is a one-way call
+   ===================================================================== */
 function startMicCall() {
   if (!micStream || !conn || !peer) return;
   if (micCall) { try { micCall.close(); } catch (e) {} }
   micCall = peer.call(otherId, micStream, { metadata: { kind: "mic" } });
 }
-
 function startScreenCall() {
   if (!screenStream || !conn || !peer) return;
   if (screenCall) { try { screenCall.close(); } catch (e) {} }
@@ -486,7 +1114,6 @@ function startScreenCall() {
   const pc = call.peerConnection;
   if (pc) pc.addEventListener("connectionstatechange", () => { if (pc.connectionState === "connected" && screenCall === call) applyTuning(); });
 }
-
 function onCall(call) {
   const kind = call.metadata && call.metadata.kind;
   call.answer();
@@ -496,8 +1123,8 @@ function onCall(call) {
   });
   call.on("close", () => { if (kind === "screen" && remoteScreenCall === call) hideRemoteScreen(); });
 }
-
 function showRemoteScreen(stream, call) {
+  const fresh = !remoteScreenCall;
   remoteScreenCall = call; lastIn = null;
   const v = $("remoteVideo");
   v.srcObject = stream; v.style.display = "block";
@@ -506,19 +1133,18 @@ function showRemoteScreen(stream, call) {
   $("empty").style.display = "none";
   $("remoteStats").style.display = "block";
   $("remoteStats").textContent = "connecting…";
+  if (curView !== "screen") { $("liveTag").hidden = false; if (fresh) sys(friendName + " started sharing their screen."); }
 }
-
 function hideRemoteScreen() {
   remoteScreenCall = null;
   const v = $("remoteVideo");
   v.srcObject = null; v.style.display = "none";
   $("empty").style.display = "";
   $("remoteStats").style.display = "none";
+  $("liveTag").hidden = true;
 }
 
-/* ---------- screen share ---------- */
 function modeFps() { return $("modeSel").value === "code" ? 30 : 60; }
-
 async function toggleShare() {
   if (screenStream) { stopShare(); return; }
   let s;
@@ -527,7 +1153,7 @@ async function toggleShare() {
       video: { frameRate: { ideal: modeFps(), max: 60 } },
       audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false }
     });
-  } catch (e) { return; } // user cancelled the picker
+  } catch (e) { return; }
   screenStream = s;
   const vt = s.getVideoTracks()[0];
   if (vt) {
@@ -539,7 +1165,6 @@ async function toggleShare() {
   $("shareBtn").textContent = "Stop sharing"; $("shareBtn").className = "warn";
   if (conn) startScreenCall();
 }
-
 function stopShare() {
   if (!screenStream) return;
   screenStream.getTracks().forEach(t => t.stop());
@@ -550,9 +1175,6 @@ function stopShare() {
   $("localWrap").style.display = "none";
   $("shareBtn").textContent = "Share screen"; $("shareBtn").className = "on";
 }
-
-/* Push the encoder: high bitrate ceiling, and keep resolution (drop frames
-   instead of blurring) in Code mode. */
 function applyTuning() {
   if (!screenCall || !screenCall.peerConnection) return;
   const code = $("modeSel").value === "code";
@@ -570,8 +1192,6 @@ function applyTuning() {
     } catch (e) {}
   });
 }
-
-/* Move the chosen codec to the front of the video m-line in our offer. */
 function preferCodec(sdp, codec) {
   if (!codec || codec === "auto") return sdp;
   const lines = sdp.split("\r\n");
@@ -589,7 +1209,6 @@ function preferCodec(sdp, codec) {
   return lines.join("\r\n");
 }
 
-/* ---------- live stats badges ---------- */
 async function readStats(call, type, prev) {
   if (!call || !call.peerConnection) return null;
   const rep = await call.peerConnection.getStats();
@@ -620,49 +1239,9 @@ setInterval(async () => {
   } catch (e) {}
 }, 1000);
 
-/* ---------- chat ---------- */
-function sys(text) {
-  const d = document.createElement("div");
-  d.className = "msg sys"; d.textContent = text;
-  $("log").appendChild(d); $("log").scrollTop = $("log").scrollHeight;
-}
-
-function addMsg(who, text, me) {
-  const d = document.createElement("div");
-  d.className = "msg" + (me ? " me" : "");
-  const w = document.createElement("span");
-  w.className = "who"; w.textContent = who;
-  d.appendChild(w);
-  text.split("```").forEach((part, i) => {
-    if (i % 2 === 0) { if (part) d.appendChild(document.createTextNode(i ? part.replace(/^\n/, "") : part)); return; }
-    const code = part.replace(/^[a-zA-Z0-9+#-]*\n/, "").replace(/\n$/, "");
-    const box = document.createElement("div"); box.className = "code";
-    const pre = document.createElement("pre"); pre.textContent = code;
-    const btn = document.createElement("button"); btn.type = "button"; btn.textContent = "Copy";
-    btn.addEventListener("click", () => {
-      navigator.clipboard.writeText(code).then(() => { btn.textContent = "Copied"; setTimeout(() => btn.textContent = "Copy", 1200); }).catch(() => {});
-    });
-    box.appendChild(pre); box.appendChild(btn); d.appendChild(box);
-  });
-  $("log").appendChild(d); $("log").scrollTop = $("log").scrollHeight;
-}
-
-$("chatIn").addEventListener("keydown", ev => {
-  if (ev.key !== "Enter" || ev.shiftKey) return;
-  ev.preventDefault();
-  const text = $("chatIn").value.trim();
-  if (!text) return;
-  if (!conn || !conn.open) { sys("Not sent: your friend isn't connected yet."); return; }
-  conn.send({ t: "chat", text });
-  addMsg(myName, text, true);
-  $("chatIn").value = "";
-});
-
-$("chatIn").addEventListener("input", () => {
-  if (conn && conn.open && Date.now() - lastTypingSent > 2000) { lastTypingSent = Date.now(); conn.send({ t: "typing" }); }
-});
-
-/* ---------- controls ---------- */
+/* =====================================================================
+   Controls
+   ===================================================================== */
 $("fun").addEventListener("click", ev => {
   const b = ev.target.closest("button");
   if (!b) return;
@@ -684,29 +1263,62 @@ $("snapBtn").addEventListener("click", () => {
   c.getContext("2d").drawImage(v, 0, 0);
   c.toBlob(blob => {
     if (!blob) return;
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(blob);
-    a.download = "fufcord-" + new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19) + ".png";
+    const a = el("a", { href: URL.createObjectURL(blob), download: "fufcord-" + new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19) + ".png" });
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 5000);
   }, "image/png");
 });
-$("pipBtn").addEventListener("click", async () => {
+async function floatOnTop() {
   const v = $("remoteVideo");
   try {
     if (document.pictureInPictureElement) { await document.exitPictureInPicture(); return; }
-    if (!v.srcObject) { sys("Nothing to pop out: your friend isn't sharing."); return; }
+    if (!v.srcObject) { sys("Nothing to float: your friend isn't sharing."); return; }
     await v.requestPictureInPicture();
-  } catch (e) { sys("Pop out isn't available in this browser."); }
+  } catch (e) { sys("Float on top isn't available in this browser."); }
+}
+$("pipBtn").addEventListener("click", floatOnTop);
+$("theaterPip").addEventListener("click", floatOnTop);
+
+/* panel toggles + theater mode (just the screen, inside the normal window) */
+function paintPanels() {
+  const a = $("app");
+  $("navTog").className = "small" + (a.classList.contains("hideNav") ? "" : " on");
+  $("chatTog").className = "small" + (a.classList.contains("hideChat") ? "" : " on");
+  $("navTog").setAttribute("aria-pressed", String(!a.classList.contains("hideNav")));
+  $("chatTog").setAttribute("aria-pressed", String(!a.classList.contains("hideChat")));
+}
+function togglePanel(cls, key) {
+  const off = $("app").classList.toggle(cls);
+  try { localStorage.setItem(key, off ? "1" : "0"); } catch (e) {}
+  paintPanels();
+}
+try {
+  if (localStorage.getItem("fc_hideNav") === "1") $("app").classList.add("hideNav");
+  if (localStorage.getItem("fc_hideChat") === "1") $("app").classList.add("hideChat");
+} catch (e) {}
+paintPanels();
+$("navTog").addEventListener("click", () => togglePanel("hideNav", "fc_hideNav"));
+$("chatTog").addEventListener("click", () => togglePanel("hideChat", "fc_hideChat"));
+function setTheater(on) {
+  if (on) setView("screen");
+  $("app").classList.toggle("theater", on);
+}
+$("theaterBtn").addEventListener("click", () => setTheater(true));
+$("theaterExit").addEventListener("click", () => setTheater(false));
+document.addEventListener("keydown", ev => {
+  if (ev.key === "Escape" && $("app").classList.contains("theater") && !$("dlg").open && !document.fullscreenElement) setTheater(false);
 });
-$("shareBtn").addEventListener("click", toggleShare);
-$("muteBtn").addEventListener("click", () => {
+$("shareBtn").addEventListener("click", () => { setView("screen"); toggleShare(); });
+function toggleMute() {
   if (!micStream) return;
   muted = !muted;
   micStream.getAudioTracks().forEach(t => t.enabled = !muted);
-  $("muteBtn").textContent = muted ? "Unmute mic" : "Mute mic";
+  $("muteBtn").textContent = $("theaterMute").textContent = muted ? "Unmute mic" : "Mute mic";
   $("muteBtn").className = muted ? "warn" : "";
-});
+  $("theaterMute").className = "small" + (muted ? " warn" : "");
+}
+$("muteBtn").addEventListener("click", toggleMute);
+$("theaterMute").addEventListener("click", toggleMute);
 $("micSel").addEventListener("change", () => switchMic($("micSel").value));
 $("spkSel").addEventListener("change", () => {
   const id = $("spkSel").value;
@@ -721,8 +1333,9 @@ $("volIn").addEventListener("input", () => {
   $("remoteAudio").volume = v; $("remoteVideo").volume = v;
 });
 function goFullscreen() {
-  const el = $("stage");
-  if (document.fullscreenElement) document.exitFullscreen(); else if (el.requestFullscreen) el.requestFullscreen();
+  setView("screen");
+  const s = $("stage");
+  if (document.fullscreenElement) document.exitFullscreen(); else if (s.requestFullscreen) s.requestFullscreen();
 }
 $("fsBtn").addEventListener("click", goFullscreen);
 $("remoteVideo").addEventListener("dblclick", goFullscreen);
