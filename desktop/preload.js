@@ -13,5 +13,10 @@ contextBridge.exposeInMainWorld('fufDesktop', {
     onData: cb => { ipcRenderer.on('fuf:sysAudio', (ev, bytes) => { try { cb(bytes); } catch (e) {} }); },
     onEnd: cb => { ipcRenderer.on('fuf:sysAudioEnd', (ev, why) => { try { cb(String(why || '')); } catch (e) {} }); }
   },
+  ptt: {
+    watch: vk => ipcRenderer.send('fuf:pttWatch', Number(vk) | 0),
+    stop: () => ipcRenderer.send('fuf:pttStop'),
+    onState: cb => { ipcRenderer.on('fuf:pttState', (ev, down) => { try { cb(!!down); } catch (e) {} }); }
+  },
   onClipHotkey: cb => { ipcRenderer.on('fuf:clipHotkey', (ev, n) => { try { cb(Number(n)); } catch (e) {} }); }
 });

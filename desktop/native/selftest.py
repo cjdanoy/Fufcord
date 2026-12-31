@@ -55,6 +55,20 @@ if APP and os.path.exists(APP):
     res = json.load(open(report)) if os.path.exists(report) else {}
     print({"label": "packaged_app", "exit": code, **res}, flush=True)
     app_ok = bool(res.get("exists") and res.get("header") and res.get("mode") == 1 and res.get("peak", 0) > 2000)
+# 5. push-to-talk helper: press F8 with a synthetic key event and check it reports down then up
+key_ok = None
+KEY = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fufkey.exe")
+if os.path.exists(KEY):
+    import ctypes
+    kp = subprocess.Popen([KEY, "119", str(os.getpid())], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+    time.sleep(0.6)
+    ctypes.windll.user32.keybd_event(0x41, 0, 0, 0); time.sleep(0.15); ctypes.windll.user32.keybd_event(0x41, 0, 2, 0)   # a different key: must be ignored
+    time.sleep(0.2)
+    ctypes.windll.user32.keybd_event(0x77, 0, 0, 0); time.sleep(0.3); ctypes.windll.user32.keybd_event(0x77, 0, 2, 0)
+    time.sleep(0.4); kp.kill()
+    lines = kp.communicate()[0].decode("ascii", "replace").split()
+    print({"label": "ptt_key", "lines": lines}, flush=True)
+    key_ok = lines == ["ready", "1", "0"]
 player.kill(); bystander.kill()
 
 ok1 = a["mode"] == 1 and a["peak"] > 2000
@@ -65,4 +79,6 @@ print("RESULT process-loopback leaves out its target app: %s" % ("PASS" if ok2 e
 print("RESULT device-loopback fallback hears system audio: %s" % ("PASS" if ok3 else "FAIL"))
 if app_ok is not None:
     print("RESULT the packaged Fufcord app launches the helper and hears system audio: %s" % ("PASS" if app_ok else "FAIL"))
+if key_ok is not None:
+    print("RESULT push-to-talk helper sees its key go down and up, ignores other keys: %s" % ("PASS" if key_ok else "FAIL"))
 sys.exit(0 if (ok1 and ok2 and ok3 and app_ok is not False) else 1)

@@ -105,6 +105,9 @@
   #status.ok { font-weight: 700; }
   #timer { font: 12px var(--mono); }
   .chip { padding: 1px 10px; border: 2px solid var(--line); border-radius: 999px; font-size: 12px; background: var(--panel2); transition: background .1s; }
+  button.chip { box-shadow: none; cursor: pointer; font-family: inherit; color: inherit; }
+  button.chip:hover { transform: none; box-shadow: none; background: var(--accent); color: var(--onaccent); }
+  .chip.quiet { text-decoration: line-through; opacity: .6; }
   .chip.talk { background: var(--teal); color: var(--onaccent); box-shadow: 0 0 0 3px var(--accent); }
   header .right { margin-left: auto; display: flex; align-items: center; gap: 10px; }
   header .right a { font-size: 12px; }
@@ -256,6 +259,21 @@
   .chatImg { display: block; max-width: 100%; max-height: 180px; margin: 6px 0 4px; border: 2px solid var(--line); border-radius: 4px; cursor: zoom-in; }
   .msg .attach { display: inline-block; margin-top: 4px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
+  /* whiteboard */
+  #wbView { display: flex; flex-direction: column; overflow: hidden; }
+  #wbWrap { flex: 1; min-height: 0; display: grid; place-items: center; padding: 14px; overflow: hidden; }
+  #wbCanvas { max-width: 100%; max-height: 100%; aspect-ratio: 16 / 10; background: #f2e8cf; border: 2px solid var(--line); border-radius: 4px; box-shadow: 6px 6px 0 var(--shadow); touch-action: none; cursor: crosshair; }
+  #wbColors { display: flex; gap: 5px; }
+  #wbColors button { width: 26px; height: 26px; padding: 0; border-radius: 50%; border-color: #1b1730; box-shadow: 2px 2px 0 var(--shadow); }
+  #wbColors button.cur { outline: 3px solid var(--danger); outline-offset: 2px; }
+  /* github */
+  #ghIn { min-width: 240px; flex: 1; max-width: 420px; background: var(--panel2); border: 2px solid var(--line); border-radius: 6px; padding: 7px 10px; font-family: var(--mono); }
+  #ghBody { padding: 14px 20px 24px 16px; max-width: 900px; }
+  .ghrepo { display: flex; align-items: center; gap: 10px; background: var(--panel); border: 2px solid var(--line); border-radius: 6px; padding: 8px 12px; margin-bottom: 10px; box-shadow: 3px 3px 0 var(--shadow); }
+  .ghrepo b { font-family: var(--mono); }
+  .ghrepo small { color: var(--dim); flex: 1; }
+  .ghrepo button { padding: 1px 8px; font-size: 12px; box-shadow: 2px 2px 0 var(--shadow); }
+
   /* news */
   #newsTabs { display: flex; gap: 6px; flex-wrap: wrap; }
   #newsTabs button { padding: 4px 10px; font-size: 12px; box-shadow: 2px 2px 0 var(--shadow); }
@@ -290,13 +308,40 @@
 
   /* chat */
   aside { display: flex; flex-direction: column; min-height: 0; border-left: 2px solid var(--line); background: var(--panel); }
-  #chatHead { padding: 9px 12px; border-bottom: 2px solid var(--line); font: 700 13px var(--sans); letter-spacing: .14em; text-transform: uppercase; background: var(--pink); color: var(--onaccent); }
+  #chatHead { display: flex; align-items: center; gap: 8px; padding: 9px 12px; border-bottom: 2px solid var(--line); font: 700 13px var(--sans); letter-spacing: .14em; text-transform: uppercase; background: var(--pink); color: var(--onaccent); }
   #log { flex: 1; overflow-y: auto; padding: 12px; }
   .msg { margin-bottom: 10px; overflow-wrap: anywhere; white-space: pre-wrap; }
   .msg .who { font-weight: 700; margin-right: 6px; border-bottom: 2px solid var(--teal); }
   .msg .when { color: var(--dim); font-size: 11px; margin-right: 6px; }
   .msg.me .who { border-bottom-color: var(--danger); }
   .msg.sys { color: var(--dim); font-style: italic; }
+  .msg { position: relative; }
+  .msg .mact { position: absolute; right: 0; top: -6px; display: none; gap: 4px; }
+  .msg:hover .mact, .msg:focus-within .mact { display: flex; }
+  .msg .mact button { padding: 0 6px; font-size: 12px; line-height: 20px; box-shadow: 2px 2px 0 var(--shadow); }
+  .msg.pinned { border-left: 4px solid var(--accent); padding-left: 8px; }
+  .msg.mention { background: var(--tint); border: 2px solid var(--danger); border-radius: 6px; padding: 4px 8px; }
+  .at { font-weight: 700; background: var(--sky); color: var(--onaccent); border-radius: 4px; padding: 0 4px; }
+  .at.me { background: var(--accent); }
+  #pinsBtn { margin-left: auto; padding: 0 8px; font-size: 12px; line-height: 20px; box-shadow: 2px 2px 0 var(--shadow); letter-spacing: 0; text-transform: none; color: var(--text); }
+  #pinList { border-bottom: 2px solid var(--line); background: var(--bg); max-height: 40%; overflow-y: auto; padding: 8px 10px; }
+  #pinList .pin { display: flex; gap: 8px; align-items: flex-start; padding: 5px 0; border-bottom: 1px dashed var(--line); font-size: 13px; }
+  #pinList .pin:last-child { border-bottom: 0; }
+  #pinList .pin .tx { flex: 1; min-width: 0; overflow-wrap: anywhere; cursor: pointer; }
+  #pinList .pin small { display: block; color: var(--dim); }
+  #pinList .pin button { padding: 0 6px; font-size: 12px; box-shadow: none; }
+  .poll { margin-top: 4px; background: var(--bg); border: 2px solid var(--line); border-radius: 6px; padding: 8px 10px; box-shadow: 3px 3px 0 var(--shadow); white-space: normal; }
+  .poll .q { font-weight: 700; margin-bottom: 6px; }
+  .poll .opt { position: relative; display: flex; width: 100%; text-align: left; margin: 0 0 5px; padding: 4px 8px; overflow: hidden; box-shadow: 2px 2px 0 var(--shadow); }
+  .poll .opt i { position: absolute; left: 0; top: 0; bottom: 0; background: var(--sky); opacity: .7; z-index: 0; }
+  .poll .opt.mine i { background: var(--accent); opacity: 1; }
+  .poll .opt span { position: relative; z-index: 1; flex: 1; overflow-wrap: anywhere; }
+  .poll .opt b { position: relative; z-index: 1; margin-left: 8px; font-family: var(--mono); }
+  .poll small { color: var(--dim); }
+  #mentionBox { position: absolute; left: 12px; right: 12px; bottom: 84px; background: var(--bg); border: 2px solid var(--line); border-radius: 6px; box-shadow: 4px 4px 0 var(--shadow); z-index: 6; padding: 4px; }
+  #mentionBox button { display: block; width: 100%; text-align: left; border: 0; box-shadow: none; background: none; padding: 4px 8px; }
+  #mentionBox button.cur, #mentionBox button:hover { background: var(--accent); color: var(--onaccent); transform: none; }
+  aside { position: relative; }
   .code { position: relative; margin: 6px 0; }
   .code pre { margin: 0; background: var(--panel2); border: 2px solid var(--line); border-radius: 4px; padding: 10px; overflow-x: auto; font: 12.5px/1.5 var(--mono); white-space: pre; box-shadow: 3px 3px 0 var(--shadow); }
   .code button { position: absolute; right: 6px; top: 6px; padding: 1px 8px; font-size: 11px; box-shadow: 2px 2px 0 var(--shadow); }
@@ -481,6 +526,8 @@
     <button class="navItem" data-view="sprint"><span class="name">Sprints</span></button>
     <button class="navItem" data-view="notes"><span class="name">Sticky notes</span></button>
     <button class="navItem" data-view="files"><span class="name">Files</span></button>
+    <button class="navItem" data-view="wb"><span class="name">Whiteboard</span></button>
+    <button class="navItem" data-view="gh"><span class="name">GitHub</span></button>
     <button class="navItem" data-view="news"><span class="name">News</span></button>
   </nav>
 
@@ -614,6 +661,31 @@
       <div id="fileGrid"></div>
     </div>
 
+    <div id="wbView" class="view" data-name="wb" hidden>
+      <div class="toolbar">
+        <h2>Whiteboard</h2>
+        <span id="wbColors"></span>
+        <select id="wbSize" aria-label="Pen size"><option value="3">Fine</option><option value="7" selected>Medium</option><option value="16">Thick</option><option value="36">Huge</option></select>
+        <button id="wbUndo" type="button" title="Remove the last thing you drew">Undo mine</button>
+        <span class="spacer"></span>
+        <button id="wbSave" type="button">Save as PNG</button>
+        <button id="wbClear" class="warn" type="button">Clear for everyone</button>
+      </div>
+      <div id="wbWrap"><canvas id="wbCanvas" width="1600" height="1000" aria-label="Shared whiteboard"></canvas></div>
+    </div>
+
+    <div id="ghView" class="view" data-name="gh" hidden>
+      <div class="toolbar">
+        <h2>GitHub</h2>
+        <input id="ghIn" placeholder="owner/repo or a github.com link" autocomplete="off" spellcheck="false">
+        <button id="ghAdd" class="on" type="button">Watch repo</button>
+        <span class="spacer"></span>
+        <button id="ghNow" type="button">Check now</button>
+        <button id="ghRoom" type="button">Open #github</button>
+      </div>
+      <div id="ghBody"></div>
+    </div>
+
     <div id="newsView" class="view" data-name="news" hidden>
       <div class="toolbar">
         <h2>News</h2>
@@ -638,7 +710,8 @@
   </main>
 
   <aside>
-    <div id="chatHead"># general</div>
+    <div id="chatHead"><span id="chatName"># general</span><button id="pinsBtn" type="button" hidden aria-expanded="false" title="Pinned messages in this room"></button></div>
+    <div id="pinList" hidden></div>
     <div id="log" aria-live="polite"></div>
     <div id="typing"></div>
     <div id="fun">
@@ -652,12 +725,16 @@
       <button type="button" data-react="😂" aria-label="Laugh">😂</button>
       <button type="button" data-react="🔥" aria-label="Fire">🔥</button>
       <button type="button" data-react="💀" aria-label="Skull">💀</button>
+      <button type="button" id="pollBtn" title="Ask the room a question with options to vote on">📊 Poll</button>
     </div>
+    <div id="mentionBox" hidden></div>
     <textarea id="chatIn" placeholder="Message… wrap code in ``` for a code block. Enter sends, Shift+Enter = new line. Drop or paste a file to share it."></textarea>
   </aside>
 
   <footer>
     <button id="muteBtn">Mute mic</button>
+    <button id="pttBtn" type="button" title="Mic only opens while you hold a key">Push to talk: off</button>
+    <button id="pttKeyBtn" class="small" type="button" hidden title="Click, then press the key or mouse side-button you want to hold">key: `</button>
     <button id="spkBtn" class="on" type="button" hidden title="Switch between the loudspeaker and the earpiece">Speaker on</button>
     <label>Mic <select id="micSel" aria-label="Microphone"></select></label>
     <span id="meter" title="Your mic level" role="img" aria-label="Mic level"><span id="meterBar"></span></span>
@@ -700,6 +777,11 @@
 </div>
 
 <dialog id="dlg"><form id="dlgForm" method="dialog"></form></dialog>
+<dialog id="volDlg">
+  <h3 id="volName"></h3>
+  <label>Volume <span id="volPct"></span><input id="volOne" type="range" min="0" max="1" step="0.05"></label>
+  <div class="row"><button id="volMute" type="button"></button><span class="spacer"></span><button id="volClose" class="on" type="button">Done</button></div>
+</dialog>
 <dialog id="fileDlg">
   <div class="fhead"><h3 id="fileTitle"></h3><span class="spacer"></span><button id="fileDl" class="on" type="button">Download</button><button id="fileClose" type="button">Close</button></div>
   <div id="fileBody"></div>
@@ -710,7 +792,7 @@
 "use strict";
 const $ = id => document.getElementById(id);
 const PREFIX = "fufcord-v1-";
-const VERSION = "2.10.0";
+const VERSION = "2.11.0";
 const APK_DOWNLOAD = "https://github.com/cjdanoy/Fufcord/releases/download/android/Fufcord.apk";
 const APP_DOWNLOAD = "https://github.com/cjdanoy/Fufcord/releases/latest/download/Fufcord-Setup.exe";   // keep in step with version.json
 
@@ -740,7 +822,8 @@ let lastIn = null, lastOut = null;
    When you two connect, both sides swap everything and keep whichever
    copy of each item was edited last. No server holds any of it.
    ===================================================================== */
-const TYPES = ["channel", "msg", "event", "sprint", "task", "note", "aclip", "areg", "aset", "file"];
+const TYPES = ["channel", "msg", "event", "sprint", "task", "note", "aclip", "areg", "aset", "file", "pin", "poll", "vote", "stroke", "wbmeta", "ghrepo"];
+const WB_COLORS = ["#1b1730", "#e2694f", "#3fa9a5", "#f0b64a", "#7b5fc0", "#3b7dd8", "#4a9e4a", "#f2e8cf"];
 const DAW_LEN = 120, DAW_TRACKS = 4;                 // mini DAW: seconds of timeline, number of tracks
 const orDef = (v, d, lo, hi) => (v == null || !isFinite(+v)) ? d : Math.max(lo, Math.min(hi, +v));
 const STATUSES = [["backlog", "Backlog"], ["todo", "To do"], ["doing", "Doing"], ["done", "Done"]];
@@ -759,7 +842,16 @@ function clean(r) {
   if (r.del) { o.del = true; return o; }
   switch (r.type) {
     case "channel": o.name = str(r.name, 24); break;
-    case "msg": o.ch = str(r.ch, 64); o.who = str(r.who, 24); o.text = str(r.text, 20000); o.ts = num(r.ts, 0, 9e15); if (r.file) o.file = str(r.file, 64); break;
+    case "msg": o.ch = str(r.ch, 64); o.who = str(r.who, 24); o.text = str(r.text, 20000); o.ts = num(r.ts, 0, 9e15); if (r.file) o.file = str(r.file, 64); if (r.poll) o.poll = str(r.poll, 64); break;
+    case "pin": o.msg = str(r.msg, 64); o.ch = str(r.ch, 64); o.who = str(r.who, 24); o.ts = num(r.ts, 0, 9e15); break;
+    case "poll": o.ch = str(r.ch, 64); o.q = str(r.q, 200); o.opts = (Array.isArray(r.opts) ? r.opts : []).slice(0, 8).map(x => str(x, 80)).filter(Boolean); o.who = str(r.who, 24); o.ts = num(r.ts, 0, 9e15); break;
+    case "vote": o.poll = str(r.poll, 64); o.who = str(r.who, 24); o.opt = Math.round(num(r.opt, 0, 7)); break;
+    case "stroke":
+      o.pts = (Array.isArray(r.pts) ? r.pts : []).slice(0, 800).map(v => Math.round(num(v, 0, 2000)));
+      o.color = WB_COLORS.includes(r.color) ? r.color : WB_COLORS[0]; o.w = num(r.w, 1, 60); o.who = str(r.who, 24);
+      o.ep = Math.round(num(r.ep, 0, 1e9)); o.ts = num(r.ts, 0, 9e15); break;
+    case "wbmeta": o.ep = Math.round(num(r.ep, 0, 1e9)); break;
+    case "ghrepo": o.repo = /^[\w.-]{1,40}\/[\w.-]{1,100}$/.test(r.repo || "") ? r.repo : ""; o.who = str(r.who, 24); o.ts = num(r.ts, 0, 9e15); break;
     case "file": o.name = str(r.name, 120); o.mime = str(r.mime, 80); o.size = num(r.size, 0, 1e9); o.who = str(r.who, 24); o.ts = num(r.ts, 0, 9e15); break;
     case "event": o.date = str(r.date, 10); o.time = str(r.time, 5); o.title = str(r.title, 120); o.notes = str(r.notes, 2000); break;
     case "sprint": o.name = str(r.name, 60); o.start = str(r.start, 10); o.end = str(r.end, 10); o.goal = str(r.goal, 500); break;
@@ -779,21 +871,46 @@ function clean(r) {
   return o;
 }
 
-function loadDb() {
+/* The workspace lives in the browser's big on-disk store (IndexedDB), which has room for years of
+   chat and a full whiteboard. A copy also goes to the small quick store while it still fits, as a backup. */
+const DB_SLOT = () => "~db~" + room;
+function idbGet(key) {
+  return new Promise(res => {
+    if (!idb) { res(undefined); return; }
+    try { const rq = idb.transaction("blobs").objectStore("blobs").get(key); rq.onsuccess = () => res(rq.result); rq.onerror = () => res(undefined); }
+    catch (e) { res(undefined); }
+  });
+}
+function idbSet(key, v) {
+  return new Promise(res => {
+    if (!idb) { res(false); return; }
+    try { const tx = idb.transaction("blobs", "readwrite"); tx.objectStore("blobs").put(v, key); tx.oncomplete = () => res(true); tx.onerror = tx.onabort = () => res(false); }
+    catch (e) { res(false); }
+  });
+}
+async function loadDb() {
   db = {};
-  try {
-    const raw = JSON.parse(localStorage.getItem(dbKey) || "{}") || {};
-    Object.keys(raw).forEach(k => { const it = clean(raw[k]); if (it) db[it.id] = it; });
-  } catch (e) {}
+  await idbOpen();
+  const take = raw => { if (raw && typeof raw === "object") Object.keys(raw).forEach(k => { const it = clean(raw[k]); if (it && !(db[it.id] && db[it.id].u >= it.u)) db[it.id] = it; }); };
+  try { const s = await idbGet(DB_SLOT()); if (typeof s === "string") take(JSON.parse(s)); } catch (e) {}
+  try { take(JSON.parse(localStorage.getItem(dbKey) || "null")); } catch (e) {}     // where older versions kept it; newest copy of each item wins
   if (!db["ch-general"]) db["ch-general"] = { id: "ch-general", type: "channel", name: "general", u: 1 };
   try { lastSeen = JSON.parse(localStorage.getItem(seenKey) || "{}") || {}; } catch (e) { lastSeen = {}; }
 }
+function writeDb() {
+  if (!dbKey) return;
+  let s;
+  try { s = JSON.stringify(db); } catch (e) { return; }
+  let small = false;
+  if (s.length < 2000000) { try { localStorage.setItem(dbKey, s); small = true; } catch (e) {} }
+  else { try { localStorage.removeItem(dbKey); } catch (e) {} }                       // too big for the backup slot: don't leave a stale one behind
+  idbSet(DB_SLOT(), s).then(ok => {
+    if (!ok && !small && !saveWarned) { saveWarned = true; sys("This computer's storage for Fufcord is full, so new changes may not be saved here."); }
+  });
+}
 function saveDb() {
   clearTimeout(saveT);
-  saveT = setTimeout(() => {
-    try { localStorage.setItem(dbKey, JSON.stringify(db)); }
-    catch (e) { if (!saveWarned) { saveWarned = true; sys("This computer's storage for Fufcord is full, so new changes may not be saved here."); } }
-  }, 300);
+  saveT = setTimeout(writeDb, 300);
 }
 function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 8); }
 function all(type) { return Object.values(db).filter(i => i.type === type && !i.del); }
@@ -837,6 +954,11 @@ function changed(it, mine) {
     if (it.type === "aclip" && !it.del && !mine) setTimeout(requestMissingBlobs, 3000);   // the audio normally arrives right behind it
     renderDaw();
   }
+  else if (it.type === "pin") { renderPins(); markPinned(); }
+  else if (it.type === "poll") paintPoll(it.id);
+  else if (it.type === "vote") { if (it.poll) paintPoll(it.poll); else all("poll").forEach(p => paintPoll(p.id)); }   // a taken-back vote no longer says which poll it was for
+  else if (it.type === "stroke" || it.type === "wbmeta") renderWb();
+  else if (it.type === "ghrepo") renderGh();
   else if (it.type === "file") {
     if (it.del) dropBlob(it.id);
     else if (!mine) setTimeout(requestMissingBlobs, 3000);
@@ -844,7 +966,7 @@ function changed(it, mine) {
     if (all("msg").some(m => m.ch === curCh && m.file === it.id)) renderChat();
   }
 }
-function renderAll() { renderNav(); renderChat(); renderCal(); renderSprints(); renderNotes(); renderDaw(); renderFiles(); }
+function renderAll() { renderNav(); renderChat(); renderCal(); renderSprints(); renderNotes(); renderDaw(); renderFiles(); renderPins(); renderWb(); renderGh(); }
 
 /* ---------- generic pop-up form ---------- */
 function openForm(title, fields, onSave, onDelete) {
@@ -948,15 +1070,34 @@ function whenText(ts) {
   return ymd(d) === ymd(new Date()) ? t : d.toLocaleDateString([], { month: "short", day: "numeric" }) + " " + t;
 }
 function safeUrl(u) { return typeof u === "string" && /^https?:\/\/[^\s<>"']+$/i.test(u) ? u : ""; }
-function linkify(parent, text) {          // plain text, except web addresses become links that open in the browser
+/* @mentions. A person's handle is their name with the spaces taken out; their first name works too. */
+const handleOf = name => String(name || "").replace(/\s+/g, "");
+function mentionKind(token) {             // "" = not a mention, "me", "all" or "other"
+  const t = token.slice(1).toLowerCase();
+  if (!t) return "";
+  if (t === "everyone" || t === "here" || t === "all") return "all";
+  const is = name => { const n = String(name || "").toLowerCase(); return n && (handleOf(n) === t || n.split(/\s+/)[0] === t); };
+  if (is(myName)) return "me";
+  return people().some(is) ? "other" : "";
+}
+function mentionsMe(text) {
+  return (String(text || "").match(/@[\w.-]{1,24}/g) || []).some(tok => { const k = mentionKind(tok); return k === "me" || k === "all"; });
+}
+function linkify(parent, text) {          // plain text, except web addresses become links and @names get highlighted
   text.split(/(https?:\/\/[^\s<>"']+)/g).forEach((bit, i) => {
-    if (i % 2 && safeUrl(bit)) parent.appendChild(el("a", { href: bit, target: "_blank", rel: "noopener noreferrer", text: bit }));
-    else if (bit) parent.appendChild(document.createTextNode(bit));
+    if (i % 2 && safeUrl(bit)) { parent.appendChild(el("a", { href: bit, target: "_blank", rel: "noopener noreferrer", text: bit })); return; }
+    bit.split(/(@[\w.-]{1,24})/g).forEach((piece, j) => {
+      const kind = j % 2 ? mentionKind(piece) : "";
+      if (kind) parent.appendChild(el("span", { class: "at" + (kind === "other" ? "" : " me"), text: piece }));
+      else if (piece) parent.appendChild(document.createTextNode(piece));
+    });
   });
 }
 function appendMsg(m) {
-  const d = el("div", { class: "msg" + (m.who === myName ? " me" : "") },
+  const d = el("div", { class: "msg" + (m.who === myName ? " me" : "") + (m.who !== myName && mentionsMe(m.text) ? " mention" : "") + (isPinned(m.id) ? " pinned" : ""), "data-id": m.id },
     el("span", { class: "who", text: m.who || "?" }), el("span", { class: "when", text: whenText(m.ts) }));
+  d.appendChild(el("span", { class: "mact" }, el("button", { type: "button", text: "📌", title: "Pin or unpin this message", "aria-label": "Pin or unpin this message", onclick: () => toggleMsgPin(m) })));
+  if (m.poll) d.appendChild(el("div", { class: "poll", "data-poll": m.poll }));
   m.text.split("```").forEach((part, i) => {
     if (i % 2 === 0) { if (part) linkify(d, i ? part.replace(/^\n/, "") : part); return; }
     const code = part.replace(/^[a-zA-Z0-9+#-]*\n/, "").replace(/\n$/, "");
@@ -975,12 +1116,105 @@ function appendMsg(m) {
     }
   }
   $("log").appendChild(d);
+  if (m.poll) paintPoll(m.poll);
   $("log").scrollTop = $("log").scrollHeight;
 }
+
+/* --- pinned messages: one shared list per chat room --- */
+const pinId = msgId => ("pin-" + msgId).slice(0, 64);
+const isPinned = msgId => { const p = db[pinId(msgId)]; return !!(p && !p.del && p.type === "pin"); };
+function toggleMsgPin(m) {
+  if (isPinned(m.id)) remove(pinId(m.id));
+  else put({ id: pinId(m.id), type: "pin", msg: m.id, ch: m.ch, who: myName, ts: Date.now() });
+}
+function markPinned() { document.querySelectorAll("#log .msg[data-id]").forEach(n => n.classList.toggle("pinned", isPinned(n.dataset.id))); }
+function renderPins() {
+  if (!dbKey) return;
+  const pins = all("pin").filter(p => p.ch === curCh && db[p.msg] && !db[p.msg].del).sort((a, b) => b.ts - a.ts);
+  const btn = $("pinsBtn"), box = $("pinList");
+  btn.hidden = !pins.length;
+  btn.textContent = "📌 " + pins.length;
+  if (!pins.length) { box.hidden = true; btn.setAttribute("aria-expanded", "false"); }
+  box.textContent = "";
+  pins.forEach(p => {
+    const m = db[p.msg], f = m.file && db[m.file], pl = m.poll && db[m.poll];
+    const text = m.text || (pl && !pl.del ? "Poll: " + pl.q : f && !f.del ? "📎 " + f.name : "(attachment)");
+    box.appendChild(el("div", { class: "pin" },
+      el("div", { class: "tx", title: "Jump to this message", onclick: () => jumpToMsg(m.id) }, text.length > 220 ? text.slice(0, 220) + "…" : text, el("small", { text: (m.who || "?") + " · " + whenText(m.ts) + " · pinned by " + (p.who || "?") })),
+      el("button", { type: "button", text: "✕", title: "Unpin", "aria-label": "Unpin", onclick: () => remove(p.id) })));
+  });
+}
+function jumpToMsg(id) {
+  let n = document.querySelector('#log .msg[data-id="' + id.replace(/[^\w-]/g, "") + '"]');
+  if (!n) { chatLimit = 100000; renderChat(); n = document.querySelector('#log .msg[data-id="' + id.replace(/[^\w-]/g, "") + '"]'); }
+  if (n) { n.scrollIntoView({ block: "center" }); n.classList.add("mention"); setTimeout(() => n.classList.remove("mention"), 1600); }
+}
+$("pinsBtn").addEventListener("click", () => { const box = $("pinList"); box.hidden = !box.hidden; $("pinsBtn").setAttribute("aria-expanded", String(!box.hidden)); });
+
+/* --- polls: a question in chat that everyone can vote on (one vote each, changeable) --- */
+const voteId = pollId => ("v-" + pollId.slice(0, 40) + "-" + Math.abs(hashStr(myName)).toString(36)).slice(0, 64);
+function createPoll(q, opts) {
+  q = String(q || "").trim().slice(0, 200);
+  opts = (opts || []).map(o => String(o).trim().slice(0, 80)).filter(Boolean).slice(0, 8);
+  if (!q || opts.length < 2) { sys("A poll needs a question and at least two options. In chat: /poll Question | option one | option two"); return; }
+  const id = uid();
+  put({ id, type: "poll", ch: curCh, q, opts, who: myName, ts: Date.now() });
+  put({ id: uid(), type: "msg", ch: curCh, who: myName, text: "", poll: id, ts: Date.now() });
+}
+function paintPoll(pollId) {
+  const box = document.querySelector('#log .poll[data-poll="' + String(pollId).replace(/[^\w-]/g, "") + '"]');
+  if (!box) return;
+  const p = db[pollId];
+  box.textContent = "";
+  if (!p || p.del || p.type !== "poll") { box.appendChild(el("small", { text: "(poll removed)" })); return; }
+  const votes = all("vote").filter(v => v.poll === p.id && v.opt < p.opts.length), mine = votes.find(v => v.who === myName);
+  box.appendChild(el("div", { class: "q", text: "📊 " + p.q }));
+  p.opts.forEach((o, i) => {
+    const who = votes.filter(v => v.opt === i).map(v => v.who), pct = votes.length ? Math.round(who.length / votes.length * 100) : 0;
+    const bar = el("i"); bar.style.width = pct + "%";
+    box.appendChild(el("button", { type: "button", class: "opt" + (mine && mine.opt === i ? " mine" : ""), title: who.length ? who.join(", ") : "No votes yet", "aria-pressed": String(!!(mine && mine.opt === i)),
+      onclick: () => { if (mine && mine.opt === i) remove(voteId(p.id)); else put({ id: voteId(p.id), type: "vote", poll: p.id, who: myName, opt: i }); } },
+      bar, el("span", { text: o }), el("b", { text: who.length + (votes.length ? " · " + pct + "%" : "") })));
+  });
+  box.appendChild(el("small", { text: votes.length + (votes.length === 1 ? " vote" : " votes") + " · tap an option to vote, tap again to take it back" }));
+}
+$("pollBtn").addEventListener("click", () => openForm("New poll", [
+  { key: "q", label: "Question", required: true, max: 200 },
+  { key: "opts", label: "Options (one per line, 2 to 8)", type: "textarea", required: true, max: 700 }
+], v => createPoll(v.q, v.opts.split("\n"))));
+
+/* --- @mention suggestions while typing --- */
+let mentionPick = 0, mentionList = [];
+function mentionState() {                 // the "@par" being typed right before the cursor, if any
+  const ta = $("chatIn"), upto = ta.value.slice(0, ta.selectionStart), m = /(^|\s)@([\w.-]{0,24})$/.exec(upto);
+  return m ? { start: upto.length - m[2].length - 1, part: m[2].toLowerCase() } : null;
+}
+function paintMentions() {
+  const st = mentionState(), box = $("mentionBox");
+  mentionList = st ? ["everyone"].concat(people().filter(n => n !== myName).map(handleOf)).filter((n, i, a) => n && a.indexOf(n) === i && n.toLowerCase().startsWith(st.part)).slice(0, 6) : [];
+  box.hidden = !mentionList.length;
+  box.textContent = "";
+  if (mentionPick >= mentionList.length) mentionPick = 0;
+  mentionList.forEach((n, i) => box.appendChild(el("button", { type: "button", class: i === mentionPick ? "cur" : "", text: "@" + n, onmousedown: ev => { ev.preventDefault(); pickMention(i); } })));
+}
+function pickMention(i) {
+  const st = mentionState(), ta = $("chatIn");
+  if (!st || !mentionList[i]) return;
+  const before = ta.value.slice(0, st.start), after = ta.value.slice(ta.selectionStart), ins = "@" + mentionList[i] + " ";
+  ta.value = before + ins + after;
+  ta.selectionStart = ta.selectionEnd = (before + ins).length;
+  mentionList = []; $("mentionBox").hidden = true;
+  ta.focus();
+}
+$("chatIn").addEventListener("input", paintMentions);
+$("chatIn").addEventListener("click", paintMentions);
+$("chatIn").addEventListener("blur", () => setTimeout(() => { $("mentionBox").hidden = true; mentionList = []; }, 150));
+
 let chatLimit = 300;
 function renderChat() {
   const ch = db[curCh];
-  $("chatHead").textContent = "# " + (ch && !ch.del ? ch.name : "general");
+  $("chatName").textContent = "# " + (ch && !ch.del ? ch.name : "general");
+  renderPins();
   $("log").textContent = "";
   const msgs = all("msg").filter(m => m.ch === curCh).sort((a, b) => a.ts - b.ts);
   if (msgs.length > chatLimit) {
@@ -991,10 +1225,16 @@ function renderChat() {
   if (!document.hidden) markSeen();
 }
 $("chatIn").addEventListener("keydown", ev => {
+  if (mentionList.length) {               // the @ suggestion list is open
+    if (ev.key === "ArrowDown" || ev.key === "ArrowUp") { ev.preventDefault(); mentionPick = (mentionPick + (ev.key === "ArrowDown" ? 1 : mentionList.length - 1)) % mentionList.length; paintMentions(); return; }
+    if (ev.key === "Enter" || ev.key === "Tab") { ev.preventDefault(); pickMention(mentionPick); return; }
+    if (ev.key === "Escape") { mentionList = []; $("mentionBox").hidden = true; return; }
+  }
   if (ev.key !== "Enter" || ev.shiftKey) return;
   ev.preventDefault();
   const text = $("chatIn").value.trim();
   if (!text) return;
+  if (/^\/poll(\s|$)/i.test(text)) { const parts = text.slice(5).split("|"); createPoll(parts[0], parts.slice(1)); $("chatIn").value = ""; return; }
   if (/^\/tts(\s|$)/i.test(text)) { sendTts(text.slice(4)); $("chatIn").value = ""; return; }
   put({ id: uid(), type: "msg", ch: curCh, who: myName, text, ts: Date.now() });
   $("chatIn").value = "";
@@ -1263,7 +1503,7 @@ let leaving = false;
 function leaveLobby(nextCode) {        // hang up cleanly, then go to the join screen (or straight into another lobby)
   if (leaving) return;
   leaving = true;
-  try { if (dbKey) localStorage.setItem(dbKey, JSON.stringify(db)); } catch (e) {}
+  clearTimeout(saveT); writeDb();
   broadcast({ t: "bye" });
   android("setInCall", false);
   [micStream, screenStream].forEach(s => { if (s) s.getTracks().forEach(t => t.stop()); });
@@ -1295,7 +1535,7 @@ $("joinForm").addEventListener("submit", async ev => {
   try { localStorage.setItem("fc_name", myName); localStorage.setItem("fc_room", $("roomIn").value.trim()); } catch (e) {}
   if ($("keepIn").checked) keepLobby($("roomIn").value);
   dbKey = "fuf_db_" + room; seenKey = "fuf_seen_" + room;
-  loadDb();
+  await loadDb();
   pickActiveSprint();
   $("join").hidden = true; $("app").hidden = false;
   $("roomLabel").textContent = "#" + room;
@@ -1331,7 +1571,7 @@ function hookMic(stream) {
     micStream = null;
     try {
       micStream = await navigator.mediaDevices.getUserMedia(micConstraints(""));
-      micStream.getAudioTracks().forEach(x => x.enabled = !muted);
+      micStream.getAudioTracks().forEach(x => x.enabled = micOpen());
       hookMic(micStream); startMeter(); startMicCall();
     } catch (e) { sys("No working mic found. Pick one from the Mic menu when it's back."); }
     listDevices();
@@ -1353,19 +1593,36 @@ async function openMic(id) {
   throw last || new Error("unknown error");
 }
 let micWhy = "";                        // why the mic isn't on, when it isn't
+/* Push to talk: with it on, your mic only opens while you hold the key (or hold the mic button). */
+let pttOn = false, pttHeld = false, pttKey = { code: "Backquote", vk: 192, label: "`" };
+try {
+  pttOn = localStorage.getItem("fc_ptt") === "1";
+  const k = JSON.parse(localStorage.getItem("fc_pttKey") || "null");
+  if (k && typeof k.code === "string" && k.vk > 0 && k.vk < 256) pttKey = { code: k.code.slice(0, 30), vk: k.vk | 0, label: String(k.label || k.code).slice(0, 16) };
+} catch (e) {}
+const micOpen = () => !muted && (!pttOn || pttHeld);
+function applyMicGate() {
+  if (micStream) micStream.getAudioTracks().forEach(t => t.enabled = micOpen());
+  paintMicBtn();
+}
 function paintMicBtn() {
-  const off = !micStream;
+  const off = !micStream, ptt = pttOn && !off && !muted;
   $("muteBtn").disabled = false;
-  $("muteBtn").textContent = $("theaterMute").textContent = off ? "Turn mic on" : muted ? "Unmute mic" : "Mute mic";
-  $("muteBtn").className = off || muted ? "warn" : "";
+  $("muteBtn").textContent = off ? "Turn mic on" : ptt ? (pttHeld ? "Talking…" : "Hold to talk") : muted ? "Unmute mic" : "Mute mic";
+  $("theaterMute").textContent = off ? "Turn mic on" : muted ? "Unmute mic" : "Mute mic";
+  $("muteBtn").className = off || muted ? "warn" : ptt && pttHeld ? "on" : "";
   $("theaterMute").className = "small" + (off || muted ? " warn" : "");
+  $("pttBtn").textContent = "Push to talk: " + (pttOn ? "on" : "off");
+  $("pttBtn").className = pttOn ? "on" : "";
+  $("pttKeyBtn").textContent = "key: " + pttKey.label;
+  $("pttKeyBtn").hidden = !pttOn;
 }
 async function getMic(retry) {
   let saved = "";
   try { saved = localStorage.getItem("fc_mic") || ""; } catch (e) {}
   try {
     micStream = await openMic(saved);
-    micStream.getAudioTracks().forEach(t => t.enabled = !muted);
+    micStream.getAudioTracks().forEach(t => t.enabled = micOpen());
     micWhy = "";
     hookMic(micStream);
     startMeter();
@@ -1416,7 +1673,7 @@ async function switchMic(id) {
   catch (e) { sys("Couldn't open that mic."); listDevices(); return; }
   if (micStream) micStream.getTracks().forEach(t => t.stop());
   micStream = s;
-  s.getAudioTracks().forEach(t => t.enabled = !muted);
+  s.getAudioTracks().forEach(t => t.enabled = micOpen());
   micWhy = ""; paintMicBtn();
   try { localStorage.setItem("fc_mic", id); } catch (e) {}
   hookMic(s);
@@ -1452,7 +1709,7 @@ function getMedia(seat) {          // one hidden audio player + level meter per 
   let m = media.get(seat);
   if (!m) {
     const a = el("audio", { autoplay: true });
-    a.volume = +$("volIn").value;
+    a.volume = volFor(seat);
     if (curSink && a.setSinkId) a.setSinkId(curSink).catch(() => {});
     $("audios").appendChild(a);
     m = { el: a, an: null, src: null };
@@ -1488,7 +1745,7 @@ setInterval(() => {
   if (analyser) {
     const pk = peakOf(analyser);
     $("meterBar").style.width = Math.min(100, pk / 128 * 250) + "%";
-    $("meChip").classList.toggle("talk", pk > 8 && !muted);
+    $("meChip").classList.toggle("talk", pk > 8 && micOpen());
   }
   links.forEach(l => { const m = media.get(l.seat); if (l.chip) l.chip.classList.toggle("talk", !!(m && m.an) && peakOf(m.an) > 8); });
 }, 80);
@@ -1744,6 +2001,7 @@ let idb = null, dawSelId = "", dawPos = 0, dawLive = null, dawRecState = null;
 
 function idbOpen() {
   return new Promise(res => {
+    if (idb) { res(idb); return; }
     try {
       const rq = indexedDB.open("fufcord", 1);
       rq.onupgradeneeded = () => rq.result.createObjectStore("blobs");
@@ -2329,6 +2587,255 @@ $("newsRefresh").addEventListener("click", () => loadNews(true));
 setInterval(() => { if (curView === "news" && !$("app").hidden && !document.hidden) loadNews(false); }, 15 * 60 * 1000);
 
 /* =====================================================================
+   Per-person volume: click someone's name up top. Saved by name on this PC.
+   ===================================================================== */
+let personVol = {};
+try { const v = JSON.parse(localStorage.getItem("fc_pvol") || "{}"); if (v && typeof v === "object") personVol = v; } catch (e) {}
+const pv = name => { const v = personVol[name]; return typeof v === "number" && v >= 0 && v <= 1 ? v : 1; };
+function volFor(seat) { const l = links.get(seat); return Math.max(0, Math.min(1, +$("volIn").value * pv(l && l.hello ? l.name : ""))); }
+function applyVolumes() {
+  media.forEach((m, seat) => { m.el.volume = volFor(seat); });
+  links.forEach(l => { if (l.chip) l.chip.classList.toggle("quiet", pv(l.name) === 0); });
+}
+let volWho = "";
+function paintVolume() {
+  const v = pv(volWho);
+  $("volOne").value = String(v);
+  $("volPct").textContent = Math.round(v * 100) + "%";
+  $("volMute").textContent = v === 0 ? "Unmute them" : "Mute them (just for me)";
+}
+function openVolume(l) { volWho = l.name; $("volName").textContent = l.name; paintVolume(); $("volDlg").showModal(); }
+function setPersonVol(v) {
+  personVol[volWho] = v;
+  try { localStorage.setItem("fc_pvol", JSON.stringify(personVol)); } catch (e) {}
+  applyVolumes(); paintVolume();
+}
+let volBefore = 1;
+$("volOne").addEventListener("input", () => setPersonVol(+$("volOne").value));
+$("volMute").addEventListener("click", () => { const v = pv(volWho); if (v === 0) setPersonVol(volBefore || 1); else { volBefore = v; setPersonVol(0); } });
+$("volClose").addEventListener("click", () => $("volDlg").close());
+$("volDlg").addEventListener("click", ev => { if (ev.target === $("volDlg")) $("volDlg").close(); });
+
+/* =====================================================================
+   Push to talk
+   In the Windows app the key works from any program (a small helper watches just that one
+   key). In a browser or on a phone it works while Fufcord is in front, or hold the mic button.
+   ===================================================================== */
+const pttGlobal = () => !!(window.fufDesktop && window.fufDesktop.ptt);
+function setHeld(on) { if (pttHeld !== on) { pttHeld = on; applyMicGate(); } }
+function syncPttWatcher() {
+  if (!pttGlobal()) return;
+  try { if (pttOn) window.fufDesktop.ptt.watch(pttKey.vk); else window.fufDesktop.ptt.stop(); } catch (e) {}
+}
+function savePtt() {
+  try { localStorage.setItem("fc_ptt", pttOn ? "1" : "0"); localStorage.setItem("fc_pttKey", JSON.stringify(pttKey)); } catch (e) {}
+  pttHeld = false; applyMicGate(); syncPttWatcher();
+}
+$("pttBtn").addEventListener("click", () => {
+  pttOn = !pttOn; savePtt();
+  if (pttOn) sys("Push to talk is on. Hold " + pttKey.label + " to talk" + (pttGlobal() ? " (works from any app)" : window.fufDesktop ? " while Fufcord is in front (grab the newest Windows app to make it work from any program)" : " while Fufcord is in front") + ", or hold the mic button.");
+});
+let pttCapturing = false;
+$("pttKeyBtn").addEventListener("click", () => { pttCapturing = true; $("pttKeyBtn").textContent = "press a key…"; });
+function capturePtt(code, vk, label) {
+  pttCapturing = false;
+  if (vk > 0 && vk < 256 && code !== "Escape") pttKey = { code, vk, label };
+  savePtt();
+}
+const MOUSE_PTT = { 3: ["Mouse4", 5, "Mouse 4"], 4: ["Mouse5", 6, "Mouse 5"], 1: ["Mouse3", 4, "Middle click"] };
+const typingInField = () => { const a = document.activeElement; return !!a && (a.tagName === "TEXTAREA" || (a.tagName === "INPUT" && !/^(range|checkbox|button|file)$/.test(a.type))); };
+window.addEventListener("keydown", ev => {
+  if (pttCapturing) { ev.preventDefault(); ev.stopPropagation(); capturePtt(ev.code, ev.keyCode, ev.key.length === 1 ? ev.key.toUpperCase() : ev.key); return; }
+  if (!pttOn || pttGlobal() || ev.code !== pttKey.code || ev.repeat) { if (pttOn && !pttGlobal() && ev.code === pttKey.code && !typingInField()) ev.preventDefault(); return; }
+  if (typingInField() && ev.key.length === 1) return;        // you're typing that character into a text box
+  ev.preventDefault(); setHeld(true);
+}, true);
+window.addEventListener("keyup", ev => { if (pttOn && !pttGlobal() && ev.code === pttKey.code) setHeld(false); }, true);
+window.addEventListener("mousedown", ev => {
+  const m = MOUSE_PTT[ev.button];
+  if (pttCapturing && m) { ev.preventDefault(); capturePtt(m[0], m[1], m[2]); return; }
+  if (pttOn && !pttGlobal() && m && m[0] === pttKey.code) { ev.preventDefault(); setHeld(true); }
+}, true);
+window.addEventListener("mouseup", ev => { const m = MOUSE_PTT[ev.button]; if (pttOn && !pttGlobal() && m && m[0] === pttKey.code) { ev.preventDefault(); setHeld(false); } }, true);
+window.addEventListener("blur", () => { if (!pttGlobal()) setHeld(false); });
+["pointerdown"].forEach(t => $("muteBtn").addEventListener(t, ev => { if (pttOn && micStream && !muted) { try { $("muteBtn").setPointerCapture(ev.pointerId); } catch (e) {} setHeld(true); } }));
+["pointerup", "pointercancel"].forEach(t => $("muteBtn").addEventListener(t, () => { if (pttOn && !pttGlobal()) setHeld(false); else if (pttOn) setHeld(false); }));
+if (pttGlobal()) {
+  window.fufDesktop.ptt.onState(down => { if (pttOn) setHeld(!!down); });
+  syncPttWatcher();
+}
+paintMicBtn();
+
+/* =====================================================================
+   Whiteboard: one shared drawing surface per lobby. Each pen stroke is an
+   item that syncs like everything else. "Clear" starts a new page number
+   and everyone throws away strokes from older pages.
+   ===================================================================== */
+const WB_W = 1600, WB_H = 1000;
+let wbColor = WB_COLORS[0], wbDraw = null;
+const wbEpoch = () => { const m = db["wb-meta"]; return m && !m.del && m.type === "wbmeta" ? m.ep : 0; };
+function strokePath(g, pts, color, w) {
+  if (pts.length < 2) return;
+  g.strokeStyle = color; g.fillStyle = color; g.lineWidth = w; g.lineCap = "round"; g.lineJoin = "round";
+  if (pts.length === 2 || (pts.length === 4 && pts[0] === pts[2] && pts[1] === pts[3])) { g.beginPath(); g.arc(pts[0], pts[1], w / 2, 0, Math.PI * 2); g.fill(); return; }
+  g.beginPath(); g.moveTo(pts[0], pts[1]);
+  for (let i = 2; i < pts.length; i += 2) g.lineTo(pts[i], pts[i + 1]);
+  g.stroke();
+}
+function renderWb() {
+  if (!dbKey) return;
+  const ep = wbEpoch();
+  let purged = false;
+  Object.keys(db).forEach(k => { const it = db[k]; if (it.type === "stroke" && (it.ep || 0) < ep) { delete db[k]; purged = true; } });   // old pages are gone for good
+  if (purged) saveDb();
+  const g = $("wbCanvas").getContext("2d");
+  g.fillStyle = "#f2e8cf"; g.fillRect(0, 0, WB_W, WB_H);
+  all("stroke").filter(s => s.ep === ep).sort((a, b) => a.ts - b.ts).forEach(s => strokePath(g, s.pts, s.color, s.w));
+  if (wbDraw) strokePath(g, wbDraw.pts, wbDraw.color, wbDraw.w);
+}
+WB_COLORS.forEach((c, i) => {
+  const b = el("button", { type: "button", class: i === 0 ? "cur" : "", title: i === WB_COLORS.length - 1 ? "Eraser" : "Pen color", "aria-label": i === WB_COLORS.length - 1 ? "Eraser" : "Pen color " + (i + 1),
+    onclick: () => { wbColor = c; document.querySelectorAll("#wbColors button").forEach(x => x.classList.toggle("cur", x === b)); } });
+  b.style.background = c;
+  $("wbColors").appendChild(b);
+});
+function wbPoint(ev) {
+  const r = $("wbCanvas").getBoundingClientRect();
+  return [Math.round(num((ev.clientX - r.left) / r.width * WB_W, 0, WB_W)), Math.round(num((ev.clientY - r.top) / r.height * WB_H, 0, WB_H))];
+}
+$("wbCanvas").addEventListener("pointerdown", ev => {
+  if (ev.pointerType === "mouse" && ev.button !== 0) return;
+  ev.preventDefault();
+  try { $("wbCanvas").setPointerCapture(ev.pointerId); } catch (e) {}
+  const p = wbPoint(ev);
+  wbDraw = { id: ev.pointerId, pts: [p[0], p[1], p[0], p[1]], color: wbColor, w: wbColor === WB_COLORS[WB_COLORS.length - 1] ? Math.max(24, +$("wbSize").value * 3) : +$("wbSize").value };
+  strokePath($("wbCanvas").getContext("2d"), wbDraw.pts, wbDraw.color, wbDraw.w);
+});
+$("wbCanvas").addEventListener("pointermove", ev => {
+  if (!wbDraw || wbDraw.id !== ev.pointerId) return;
+  const p = wbPoint(ev), n = wbDraw.pts.length, dx = p[0] - wbDraw.pts[n - 2], dy = p[1] - wbDraw.pts[n - 1];
+  if (dx * dx + dy * dy < 9) return;
+  const g = $("wbCanvas").getContext("2d");
+  strokePath(g, [wbDraw.pts[n - 2], wbDraw.pts[n - 1], p[0], p[1], p[0], p[1]], wbDraw.color, wbDraw.w);
+  wbDraw.pts.push(p[0], p[1]);
+});
+function wbFinish(ev) {
+  if (!wbDraw || wbDraw.id !== ev.pointerId) return;
+  let pts = wbDraw.pts;
+  while (pts.length > 800) { const keep = []; for (let i = 0; i < pts.length; i += 4) keep.push(pts[i], pts[i + 1]); keep.push(pts[pts.length - 2], pts[pts.length - 1]); pts = keep; }   // very long squiggle: thin it out
+  const s = { id: uid(), type: "stroke", pts, color: wbDraw.color, w: wbDraw.w, who: myName, ep: wbEpoch(), ts: Date.now() };
+  wbDraw = null;
+  put(s);
+}
+$("wbCanvas").addEventListener("pointerup", wbFinish);
+$("wbCanvas").addEventListener("pointercancel", wbFinish);
+$("wbUndo").addEventListener("click", () => {
+  const ep = wbEpoch(), mine = all("stroke").filter(s => s.ep === ep && s.who === myName).sort((a, b) => b.ts - a.ts)[0];
+  if (mine) remove(mine.id);
+});
+$("wbClear").addEventListener("click", () => openForm("Clear the whiteboard for everyone?", [], () => put({ id: "wb-meta", type: "wbmeta", ep: wbEpoch() + 1 })));
+$("wbSave").addEventListener("click", () => {
+  $("wbCanvas").toBlob(b => {
+    if (!b) return;
+    const a = el("a", { href: URL.createObjectURL(b), download: "fufcord-whiteboard-" + new Date().toISOString().slice(0, 10) + ".png" });
+    a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  }, "image/png");
+});
+
+/* =====================================================================
+   GitHub feed: watch public repos; new commits and pull requests get
+   posted into a #github chat room. Every Fufcord that's open checks now
+   and then, and a commit only ever gets posted once because its message
+   id is derived from the commit itself.
+   ===================================================================== */
+const GH_MAX = 5, ghState = {};          // repo -> { status, etagC, etagP, backoffUntil }
+function parseRepo(v) {
+  v = String(v || "").trim().replace(/^https?:\/\/(www\.)?github\.com\//i, "").replace(/\.git$/i, "").replace(/^\/+|\/+$/g, "");
+  const m = /^([\w.-]{1,40})\/([\w.-]{1,100})/.exec(v);
+  return m ? m[1] + "/" + m[2] : "";
+}
+function ghEnsureRoom() { if (!db["ch-github"] || db["ch-github"].del) put({ id: "ch-github", type: "channel", name: "github" }); }
+function ghPost(id, text, ts) {
+  id = id.slice(0, 64);
+  if (db[id] || !/^[\w-]{1,64}$/.test(id)) return false;          // someone already posted this one
+  ghEnsureRoom();
+  put({ id, type: "msg", ch: "ch-github", who: "GitHub", text, ts: ts || Date.now() });
+  return true;
+}
+async function ghGet(repo, path, etagKey) {
+  const st = ghState[repo], headers = { Accept: "application/vnd.github+json" };
+  if (st[etagKey]) headers["If-None-Match"] = st[etagKey];
+  const r = await fetch("https://api.github.com/repos/" + repo + path, { headers, cache: "no-store" });
+  if (r.status === 304) return null;                                // nothing new (and doesn't count against the hourly limit)
+  if (r.status === 403 || r.status === 429) { st.backoffUntil = Date.now() + 30 * 60000; throw new Error("GitHub says slow down; trying again in half an hour"); }
+  if (r.status === 404) throw new Error("not found (private repos can't be watched)");
+  if (!r.ok) throw new Error("GitHub answered " + r.status);
+  const tag = r.headers.get("ETag"); if (tag) st[etagKey] = tag;
+  return r.json();
+}
+async function ghCheckRepo(item) {
+  const repo = item.repo, short = repo.split("/")[1];
+  const st = ghState[repo] || (ghState[repo] = { status: "" });
+  if (st.backoffUntil && Date.now() < st.backoffUntil) return;
+  const since = (item.ts || Date.now()) - 3 * 86400000;              // on first add, bring in the last few days, not all of history
+  let posted = 0;
+  try {
+    const commits = await ghGet(repo, "/commits?per_page=12", "etagC");
+    (Array.isArray(commits) ? commits : []).slice().reverse().forEach(c => {
+      const when = Date.parse(c && c.commit && c.commit.author && c.commit.author.date) || 0;
+      if (!c || !c.sha || when < since) return;
+      const who = (c.commit.author && c.commit.author.name) || (c.author && c.author.login) || "someone";
+      const line = String(c.commit.message || "").split("\n")[0].slice(0, 160);
+      if (ghPost("gh-c-" + String(c.sha).slice(0, 40), "🔨 " + short + ": " + line + " — " + str(who, 40) + "\n" + (safeUrl(c.html_url) || ""), when)) posted++;
+    });
+    const pulls = await ghGet(repo, "/pulls?state=all&sort=updated&direction=desc&per_page=8", "etagP");
+    (Array.isArray(pulls) ? pulls : []).slice().reverse().forEach(p => {
+      if (!p || !p.number) return;
+      const state = p.merged_at ? "merged" : p.state === "closed" ? "closed" : "opened";
+      const when = Date.parse(state === "opened" ? p.created_at : (p.merged_at || p.closed_at || p.updated_at)) || 0;
+      if (when < since) return;
+      if (ghPost("gh-p-" + Math.abs(hashStr(repo)).toString(36) + "-" + p.number + "-" + state, "🔀 " + short + " PR #" + p.number + " " + state + ": " + str(p.title, 160) + " — " + str(p.user && p.user.login, 40) + "\n" + (safeUrl(p.html_url) || ""), when)) posted++;
+    });
+    st.status = "checked " + new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) + (posted ? " · " + posted + " new" : "");
+  } catch (e) { st.status = String((e && e.message) || e).slice(0, 90); }
+}
+let ghBusy = false;
+async function ghCheckAll() {
+  if (ghBusy || !dbKey || !navigator.onLine) return;
+  ghBusy = true;
+  try { for (const it of all("ghrepo").filter(r => r.repo).slice(0, GH_MAX)) await ghCheckRepo(it); }
+  finally { ghBusy = false; renderGh(); }
+}
+function renderGh() {
+  if (!dbKey) return;
+  const body = $("ghBody");
+  body.textContent = "";
+  const repos = all("ghrepo").filter(r => r.repo).sort((a, b) => a.ts - b.ts);
+  if (!repos.length) body.appendChild(el("p", { class: "hint", text: "Not watching anything yet. Add a public repo above (for example cjdanoy/Fufcord) and its commits and pull requests will show up in a #github chat room for the whole lobby." }));
+  repos.forEach(r => body.appendChild(el("div", { class: "ghrepo" },
+    el("b", { text: r.repo }),
+    el("small", { text: (ghState[r.repo] && ghState[r.repo].status) || "not checked yet" }),
+    el("a", { href: "https://github.com/" + r.repo, target: "_blank", rel: "noopener noreferrer", text: "open" }),
+    el("button", { type: "button", text: "✕", title: "Stop watching", "aria-label": "Stop watching " + r.repo, onclick: () => remove(r.id) }))));
+  if (repos.length) body.appendChild(el("p", { class: "hint", text: "Checked every 10 minutes by whoever has Fufcord open. Public repos only: private ones would need a GitHub login, which Fufcord doesn't have." }));
+}
+$("ghAdd").addEventListener("click", () => {
+  const repo = parseRepo($("ghIn").value);
+  if (!repo) { sys("That doesn't look like a repo. Use owner/repo, like cjdanoy/Fufcord."); return; }
+  if (all("ghrepo").some(r => r.repo.toLowerCase() === repo.toLowerCase())) { sys("Already watching " + repo + "."); return; }
+  if (all("ghrepo").length >= GH_MAX) { sys("Watching " + GH_MAX + " repos is the limit for now."); return; }
+  put({ id: uid(), type: "ghrepo", repo, who: myName, ts: Date.now() });
+  $("ghIn").value = "";
+  ghEnsureRoom();
+  ghCheckAll();
+});
+$("ghIn").addEventListener("keydown", ev => { if (ev.key === "Enter") { ev.preventDefault(); $("ghAdd").click(); } });
+$("ghNow").addEventListener("click", () => { Object.values(ghState).forEach(s => { s.backoffUntil = 0; }); ghCheckAll(); });
+$("ghRoom").addEventListener("click", () => { ghEnsureRoom(); openChannel("ch-github"); if ($("app").classList.contains("hideChat")) togglePanel("hideChat", "fc_hideChat"); });
+setInterval(ghCheckAll, 10 * 60 * 1000);
+setTimeout(function first() { if (dbKey) ghCheckAll(); else setTimeout(first, 5000); }, 20000);
+
+/* =====================================================================
    Connection
    ===================================================================== */
 function setStatus(t, ok) { $("status").textContent = t; $("status").className = ok ? "ok" : ""; }
@@ -2554,7 +3061,9 @@ function linkLeft(l, dropped) {
 
 function gotMessage(it) {              // a chat line from someone else just landed
   $("typing").textContent = "";
-  play("msg");
+  const atMe = mentionsMe(it.text);
+  play(atMe ? "bell" : "msg");
+  if (atMe && window.fufDesktop) window.fufDesktop.flash();
   if (document.hidden) { unread++; document.title = "(" + unread + ") " + BASE_TITLE; }
   if (document.hidden || !document.hasFocus()) notify(it);
 }
@@ -2566,8 +3075,12 @@ function onData(l, d) {
     l.name = String(d.name || "Friend").slice(0, 24); l.hello = true;
     l.ver = typeof d.v === "string" ? d.v.slice(0, 12) : "";
     l.legacy = !l.ver;
-    if (!l.chip) { l.chip = el("span", { class: "chip" }); $("friendChips").appendChild(l.chip); }
+    if (!l.chip) {
+      l.chip = el("button", { type: "button", class: "chip", title: "Click to set this person's volume", onclick: () => openVolume(l) });
+      $("friendChips").appendChild(l.chip);
+    }
     l.chip.textContent = l.name;
+    applyVolumes();
     if (!connectedAt) connectedAt = Date.now();
     refreshStatus();
     if (first) { sys(l.name + " is here."); play("join"); versionCheck(l); }
@@ -2595,7 +3108,7 @@ function onData(l, d) {
     saveDb();
     changed(it, false);
     broadcast({ t: "put", item: it }, l);
-    if (it.type === "msg" && !it.del) gotMessage(it);
+    if (it.type === "msg" && !it.del && it.who !== "GitHub") gotMessage(it);
   }
   else if (d.t === "typing") {
     $("typing").textContent = l.name + " is typing…";
@@ -2627,7 +3140,7 @@ function onData(l, d) {
 }
 
 window.addEventListener("beforeunload", () => {
-  try { if (dbKey) localStorage.setItem(dbKey, JSON.stringify(db)); } catch (e) {}
+  clearTimeout(saveT); writeDb();
   broadcast({ t: "bye" });
   try { if (peer) peer.destroy(); } catch (e) {}
 });
@@ -3002,10 +3515,9 @@ window.fufRetryMic = () => { if (!micStream && !$("app").hidden) retryMic(); }; 
 function toggleMute() {
   if (!micStream) { retryMic(); return; }
   muted = !muted;
-  micStream.getAudioTracks().forEach(t => t.enabled = !muted);
-  paintMicBtn();
+  applyMicGate();
 }
-$("muteBtn").addEventListener("click", toggleMute);
+$("muteBtn").addEventListener("click", () => { if (pttOn && micStream && !muted) return; toggleMute(); });   // in push-to-talk mode the button is hold-to-talk
 $("theaterMute").addEventListener("click", toggleMute);
 $("micSel").addEventListener("change", () => switchMic($("micSel").value));
 $("spkSel").addEventListener("change", () => {
@@ -3022,7 +3534,7 @@ $("rateSel").addEventListener("change", applyTuning);
 $("codecSel").addEventListener("change", () => { if (screenStream) startScreenCall(); });
 $("volIn").addEventListener("input", () => {
   const v = +$("volIn").value;
-  $("remoteVideo").volume = v; media.forEach(m => { m.el.volume = v; });
+  $("remoteVideo").volume = v; applyVolumes();
 });
 /* version label + "is there a newer Fufcord?" check */
 const BASE_TITLE = "Fufcord v" + VERSION;

@@ -248,5 +248,29 @@ ipcMain.handle('fuf:sysAudioStart', ev => new Promise(resolve => {
 }));
 ipcMain.on('fuf:sysAudioStop', ev => { if (win && ev.sender === win.webContents) stopSysAudio(); });
 
-app.on('will-quit', () => { stopSysAudio(); globalShortcut.unregisterAll(); });
+// ---------- push to talk from any program ----------
+// A tiny helper (fufkey.exe) watches the one key you picked and reports down / up.
+let pttChild = null;
+function stopPtt() { const c = pttChild; pttChild = null; if (c) { try { c.kill(); } catch (e) {} } }
+ipcMain.on('fuf:pttWatch', (ev, vk) => {
+  if (!win || ev.sender !== win.webContents || !fromApp(ev)) return;
+  vk = Number(vk) | 0;
+  stopPtt();
+  if (process.platform !== 'win32' || vk < 1 || vk > 255) return;
+  let child;
+  try { child = spawn(path.join(process.resourcesPath, 'fufkey.exe'), [String(vk), String(process.pid)], { windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] }); }
+  catch (e) { return; }
+  pttChild = child;
+  let buf = '';
+  child.stdout.on('data', d => {
+    buf += d.toString('latin1');
+    const lines = buf.split(/\r?\n/); buf = lines.pop();
+    for (const l of lines) if ((l === '1' || l === '0') && pttChild === child && win && !win.isDestroyed()) win.webContents.send('fuf:pttState', l === '1');
+  });
+  child.on('error', () => { if (pttChild === child) pttChild = null; });
+  child.on('exit', () => { if (pttChild === child) { pttChild = null; if (win && !win.isDestroyed()) win.webContents.send('fuf:pttState', false); } });
+});
+ipcMain.on('fuf:pttStop', ev => { if (win && ev.sender === win.webContents) stopPtt(); });
+
+app.on('will-quit', () => { stopSysAudio(); stopPtt(); globalShortcut.unregisterAll(); });
 app.on('window-all-closed', () => app.quit());
