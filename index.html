@@ -134,6 +134,9 @@
   #empty { position: absolute; inset: 0; }
   #empty .caption { position: absolute; left: 20px; top: 20px; max-width: 320px; background: var(--bg); color: var(--text); border: 2px solid var(--line); padding: 10px 14px; box-shadow: 5px 5px 0 var(--shadow); }
   #empty .caption b { display: block; font-size: 13px; letter-spacing: .16em; text-transform: uppercase; margin-bottom: 4px; }
+  #friendChips { display: flex; gap: 6px; flex-wrap: wrap; }
+  #shareTabs { position: absolute; top: 12px; left: 50%; transform: translateX(-50%); display: none; gap: 6px; z-index: 5; }
+  #shareTabs.show { display: flex; }
   #zoomBar { position: absolute; left: 12px; bottom: 12px; display: none; gap: 6px; align-items: center; opacity: .35; transition: opacity .15s; z-index: 5; }
   #zoomBar.show { display: flex; }
   #zoomBar:hover, #zoomBar:focus-within { opacity: 1; }
@@ -292,7 +295,7 @@
   <svg class="scene" aria-hidden="true" focusable="false"><use href="#scene"/></svg>
   <form id="joinForm">
     <h1>fuf<span>cord</span></h1>
-    <p>Two people. Sharp screens. One tiny game studio.</p>
+    <p>Your crew. Sharp screens. One tiny game studio.</p>
     <div id="lobbyList" hidden></div>
     <label for="nameIn">Your name</label>
     <input id="nameIn" maxlength="24" required autocomplete="off">
@@ -303,7 +306,7 @@
     <button class="installBtn" type="button" hidden>Install as desktop app</button>
     <a class="dl" href="https://github.com/cjdanoy/Fufcord/releases/latest" target="_blank" rel="noopener">Get the Windows app (.exe)</a>
     <div class="verline" id="joinVer"></div>
-    <small>Both of you use the same room code. It's the lock on your calls and the name of your shared workspace, so make it weird and keep using the same one.</small>
+    <small>Everyone uses the same room code. It's the lock on your calls and the name of your shared workspace, so make it weird and keep using the same one.</small>
   </form>
 </div>
 
@@ -314,7 +317,8 @@
     <span id="status">Starting…</span>
     <span id="timer"></span>
     <span id="meChip" class="chip"></span>
-    <span id="friendChip" class="chip" hidden></span>
+    <span id="friendChips"></span>
+    <button id="diagBtn" class="small" type="button" title="Who is connected, and how">Who's here?</button>
     <span class="right">
       <a class="dl" href="https://github.com/cjdanoy/Fufcord/releases/latest" target="_blank" rel="noopener">Windows app</a>
       <button id="updBtn" class="small on" type="button" hidden title="A newer Fufcord is out. This reloads the app, which drops the call for a few seconds.">Update ready · reload</button>
@@ -347,10 +351,11 @@
     <div id="stage" class="view" data-name="screen">
       <div id="empty">
         <svg class="scene" aria-hidden="true" focusable="false"><use href="#scene"/></svg>
-        <div class="caption"><b>Nobody's sharing</b>Hit "Share screen" and your friend sees it here at native resolution.</div>
+        <div class="caption"><b>Nobody's sharing</b>Hit "Share screen" and everyone in the lobby sees it here at native resolution.</div>
       </div>
       <video id="remoteVideo" autoplay playsinline></video>
       <div id="remoteStats" class="badge"></div>
+      <div id="shareTabs" role="group" aria-label="Whose screen to watch"></div>
       <div id="zoomBar" role="group" aria-label="Zoom your friend's screen">
         <button id="zoomOut" class="small" type="button" aria-label="Zoom out">−</button>
         <button id="zoomPct" class="small" type="button" title="Back to 100%">100%</button>
@@ -401,7 +406,7 @@
         <span class="hint">Add one:</span>
         <span id="swatches"></span>
         <span class="spacer"></span>
-        <span class="hint">Drag by the top strip. Everything syncs to your friend.</span>
+        <span class="hint">Drag by the top strip. Everything syncs to the whole lobby.</span>
       </div>
       <div id="noteBoard"><div id="noteInner"></div></div>
     </div>
@@ -462,7 +467,7 @@
     <button id="pipBtn" title="Small always-on-top window you can see over other apps">Float on top</button>
     <button id="fsBtn">Fullscreen</button>
   </footer>
-  <audio id="remoteAudio" autoplay></audio>
+  <div id="audios" hidden></div>
 </div>
 
 <dialog id="dlg"><form id="dlgForm" method="dialog"></form></dialog>
@@ -472,7 +477,7 @@
 "use strict";
 const $ = id => document.getElementById(id);
 const PREFIX = "fufcord-v1-";
-const VERSION = "2.4.1";   // keep in step with version.json
+const VERSION = "2.5.0";   // keep in step with version.json
 
 /* tiny DOM builder: el("div", {class:"x", text:"hi", onclick:fn}, child, "text") */
 function el(tag, props, ...kids) {
@@ -489,11 +494,10 @@ function el(tag, props, ...kids) {
   return n;
 }
 
-let peer = null, conn = null, otherId = null, myName = "", friendName = "Friend", room = "";
-let micStream = null, screenStream = null, micCall = null, screenCall = null;
-let remoteScreenCall = null, muted = false;
+let peer = null, myName = "", room = "";
+let micStream = null, screenStream = null;
+let remoteScreenCall = null, muted = false;   // remoteScreenCall = the screen share you're currently watching
 let lastIn = null, lastOut = null;
-let friendVer = "", friendLegacy = false;   // what build the other side runs; "legacy" = the first builds, before workspaces
 
 /* =====================================================================
    Shared workspace data. Everything (chat rooms, messages, events,
@@ -556,11 +560,9 @@ function put(item) {
   item.u = Math.max(Date.now(), cur ? cur.u + 1 : 0);
   db[item.id] = item;
   saveDb();
-  if (conn && conn.open) {
-    conn.send({ t: "put", item });
-    // The earliest builds only understand plain chat lines, so say it their way too.
-    if (friendLegacy && item.type === "msg" && !item.del) conn.send({ t: "chat", text: item.text });
-  }
+  broadcast({ t: "put", item });
+  // The earliest builds only understand plain chat lines, so say it their way too.
+  if (item.type === "msg" && !item.del) liveLinks().forEach(l => { if (l.legacy) { try { l.conn.send({ t: "chat", text: item.text }); } catch (e) {} } });
   changed(item, true);
 }
 function remove(id) { const it = db[id]; if (it) put({ id, type: it.type, del: true }); }
@@ -572,10 +574,9 @@ function merge(raw) {
   db[it.id] = it;
   return it;
 }
-function sendAll() {
-  if (!conn || !conn.open) return;
+function sendAllTo(c) {
   const items = Object.values(db);
-  for (let i = 0; i < items.length; i += 150) conn.send({ t: "sync", items: items.slice(i, i + 150) });
+  for (let i = 0; i < items.length; i += 150) { try { c.send({ t: "sync", items: items.slice(i, i + 150) }); } catch (e) { return; } }
 }
 function changed(it, mine) {
   if (it.type === "channel") { if (!db[curCh] || db[curCh].del) openChannel("ch-general"); renderNav(); renderChat(); }
@@ -727,7 +728,7 @@ $("chatIn").addEventListener("keydown", ev => {
   $("chatIn").value = "";
 });
 $("chatIn").addEventListener("input", () => {
-  if (conn && conn.open && Date.now() - lastTypingSent > 2000) { lastTypingSent = Date.now(); conn.send({ t: "typing" }); }
+  if (Date.now() - lastTypingSent > 2000) { lastTypingSent = Date.now(); broadcast({ t: "typing" }); }
 });
 
 /* =====================================================================
@@ -784,7 +785,7 @@ function pickActiveSprint() {
 }
 function people() {
   const s = new Set([myName]);
-  if (conn) s.add(friendName);
+  liveLinks().forEach(l => { if (l.hello) s.add(l.name); });
   Object.values(db).forEach(i => { if (!i.del && (i.type === "msg" || i.type === "task") && i.who) s.add(i.who); });
   return Array.from(s).slice(0, 12);
 }
@@ -991,7 +992,7 @@ function leaveLobby(nextCode) {        // hang up cleanly, then go to the join s
   if (leaving) return;
   leaving = true;
   try { if (dbKey) localStorage.setItem(dbKey, JSON.stringify(db)); } catch (e) {}
-  try { if (conn && conn.open) conn.send({ t: "bye" }); } catch (e) {}
+  broadcast({ t: "bye" });
   [micStream, screenStream].forEach(s => { if (s) s.getTracks().forEach(t => t.stop()); });
   try { if (nextCode) sessionStorage.setItem("fc_autojoin", nextCode); else sessionStorage.setItem("fc_left", "1"); } catch (e) {}
   setTimeout(() => { try { if (peer) peer.destroy(); } catch (e) {} location.reload(); }, 150);   // tiny pause so "bye" gets out
@@ -1123,8 +1124,12 @@ async function switchMic(id) {
   const o = $("micSel").selectedOptions[0];
   sys("Mic set to " + (o ? o.textContent : "new device") + ".");
 }
+let curSink = "";
 function applySink(id) {
-  [$("remoteAudio"), $("remoteVideo")].forEach(v => { if (v.setSinkId) v.setSinkId(id).catch(() => {}); });
+  curSink = id;
+  const els = [$("remoteVideo")];
+  media.forEach(m => els.push(m.el));
+  els.forEach(v => { if (v.setSinkId) v.setSinkId(id).catch(() => {}); });
 }
 
 let meterCtx = null, meterSrc = null, analyser = null, rAnalyser = null, rSrc = null;
@@ -1142,13 +1147,33 @@ function startMeter() {
     meterSrc.connect(analyser);
   } catch (e) {}
 }
-function watchRemote(stream) {
+function getMedia(seat) {          // one hidden audio player + level meter per person
+  let m = media.get(seat);
+  if (!m) {
+    const a = el("audio", { autoplay: true });
+    a.volume = +$("volIn").value;
+    if (curSink && a.setSinkId) a.setSinkId(curSink).catch(() => {});
+    $("audios").appendChild(a);
+    m = { el: a, an: null, src: null };
+    media.set(seat, m);
+  }
+  return m;
+}
+function dropMedia(seat) {
+  const m = media.get(seat);
+  if (!m) return;
+  try { if (m.src) m.src.disconnect(); } catch (e) {}
+  m.el.srcObject = null; m.el.remove();
+  media.delete(seat);
+}
+function watchRemote(seat, stream) { // lights up that person's name when they talk
+  const m = getMedia(seat);
   try {
     const c = actx();
-    if (!rAnalyser) { rAnalyser = c.createAnalyser(); rAnalyser.fftSize = 512; }
-    if (rSrc) rSrc.disconnect();
-    rSrc = c.createMediaStreamSource(stream);
-    rSrc.connect(rAnalyser);
+    if (!m.an) { m.an = c.createAnalyser(); m.an.fftSize = 512; }
+    if (m.src) m.src.disconnect();
+    m.src = c.createMediaStreamSource(stream);
+    m.src.connect(m.an);
   } catch (e) {}
 }
 function peakOf(an) {
@@ -1164,7 +1189,7 @@ setInterval(() => {
     $("meterBar").style.width = Math.min(100, pk / 128 * 250) + "%";
     $("meChip").classList.toggle("talk", pk > 8 && !muted);
   }
-  if (rAnalyser) $("friendChip").classList.toggle("talk", !!conn && peakOf(rAnalyser) > 8);
+  links.forEach(l => { const m = media.get(l.seat); if (l.chip) l.chip.classList.toggle("talk", !!(m && m.an) && peakOf(m.an) > 8); });
 }, 80);
 
 let sfxOn = true, lastSfx = 0;
@@ -1231,7 +1256,22 @@ function setStatus(t, ok) { $("status").textContent = t; $("status").className =
 
 /* Getting connected, and STAYING connected. Either side can drop (wifi blip, sleep,
    crash) and both sides keep quietly retrying until the link is back. */
-let mySlot = "", opening = false, pending = null, pendingAt = 0, fullTries = 0, restartT = 0, badLink = 0, libTries = 0;
+const SEATS = "abcdefgh";           // a lobby holds up to 8 people; each takes the first free seat
+const seatId = s => PREFIX + room + "-" + s;
+function seatOf(id) {
+  const pre = PREFIX + room + "-";
+  if (typeof id !== "string" || !id.startsWith(pre)) return "";
+  const s = id.slice(pre.length);
+  return s.length === 1 && SEATS.includes(s) ? s : "";
+}
+const links = new Map();      // seat -> one connected person: { seat, id, conn, name, ver, legacy, hello, mic, screen, chip, bad }
+const pendings = new Map();   // seat -> { c, at } for links still dialing
+const media = new Map();      // seat -> their incoming voice
+const shares = new Map();     // seat -> their incoming screen share { stream, call }
+let watching = "";            // whose screen is on the stage
+let mySlot = "", opening = false, fullTries = 0, restartT = 0, libTries = 0;
+const liveLinks = () => Array.from(links.values()).filter(l => l.conn && l.conn.open);
+function broadcast(msg, except) { liveLinks().forEach(l => { if (l !== except) { try { l.conn.send(msg); } catch (e) {} } }); }
 
 function startPeer() {
   if (peer || opening) return;
@@ -1247,26 +1287,30 @@ function startPeer() {
     return;
   }
   opening = true;
-  openPeer("a");
+  openPeer(0);
 }
 function restartLater(ms) { clearTimeout(restartT); restartT = setTimeout(startPeer, ms); }
 
-function openPeer(slot) {
+function openPeer(i) {
+  const slot = SEATS[i];
   let p;
-  try { p = new Peer(PREFIX + room + "-" + slot); }
+  try { p = new Peer(seatId(slot)); }
   catch (e) { opening = false; restartLater(5000); return; }
   let opened = false;
   p.on("open", () => {
     opened = true; opening = false; peer = p; mySlot = slot; fullTries = 0;
-    otherId = PREFIX + room + "-" + (slot === "a" ? "b" : "a");
-    if (!conn) setStatus("Waiting for your friend…");
-    tryConnect();
+    refreshStatus();
+    dial(true);
   });
-  p.on("connection", c => setupConn(c));
+  p.on("connection", c => {
+    const s = seatOf(c.peer);
+    if (!s || s === mySlot) { try { c.close(); } catch (e) {} return; }
+    setupConn(c, s);
+  });
   p.on("call", onCall);
   p.on("disconnected", () => {
     if (p !== peer || p.destroyed) return;
-    if (!conn) setStatus("Reconnecting…");
+    if (!liveLinks().length) setStatus("Reconnecting…");
     try { p.reconnect(); } catch (e) {}
   });
   p.on("close", () => { if (p === peer) { peer = null; restartLater(3000); } });
@@ -1274,67 +1318,111 @@ function openPeer(slot) {
     const type = err && err.type;
     if (type === "unavailable-id" && !opened) {
       try { p.destroy(); } catch (e) {}
-      if (slot === "a") { openPeer("b"); return; }
-      // Both seats look taken. Usually one is our own old seat the server hasn't released yet
-      // (after a crash or a hard refresh), so keep trying for a while before calling it full.
+      if (i + 1 < SEATS.length) { openPeer(i + 1); return; }
+      // Every seat looks taken. Seats left behind by a crash free up by themselves, so keep trying.
       opening = false; fullTries++;
-      setStatus(fullTries > 10 ? "Room is full (two people already in it)" : "Getting back in…");
-      restartLater(fullTries > 10 ? 15000 : 4000);
+      setStatus(fullTries > 6 ? "Lobby is full (8 people already in it)" : "Getting back in…");
+      restartLater(fullTries > 6 ? 15000 : 4000);
       return;
     }
-    if (type === "peer-unavailable") { if (pending && !pending.open) pending = null; return; } // friend isn't here yet
+    if (type === "peer-unavailable") {      // nobody in that seat right now
+      const m = String((err && err.message) || "");
+      pendings.forEach((pd, s) => { if (!pd.c.open && m.includes(seatId(s))) pendings.delete(s); });
+      return;
+    }
     if (type === "browser-incompatible") { opening = false; setStatus("This browser can't do WebRTC. Use Chrome or Edge."); return; }
     console.warn("peer error", type, err);
-    if (!conn) setStatus("Connection trouble, retrying…");
+    if (!liveLinks().length) setStatus("Connection trouble, retrying…");
     if (!opened) { opening = false; try { p.destroy(); } catch (e) {} restartLater(5000); return; }
     setTimeout(() => { if (p === peer && !p.destroyed && p.disconnected) { try { p.reconnect(); } catch (e) {} } }, 3000);
   });
 }
 
-function tryConnect() {
-  if (!peer || peer.destroyed || peer.disconnected || conn) return;
-  if (pending && !pending.open) {
-    if (Date.now() - pendingAt < 12000) return;       // still dialing
-    try { pending.close(); } catch (e) {}
+/* Ring the other seats. On arrival we ring every seat once. After that we only keep
+   re-ringing seats before ours, so any two people have exactly one of them doing the dialing. */
+function dial(everyone) {
+  if (!peer || peer.destroyed || peer.disconnected) return;
+  for (const s of SEATS) {
+    if (s === mySlot || (!everyone && s > mySlot)) continue;
+    const l = links.get(s);
+    if (l && l.conn && l.conn.open) continue;
+    const pd = pendings.get(s);
+    if (pd && !pd.c.open) {
+      if (Date.now() - pd.at < 12000) continue;       // still ringing
+      try { pd.c.close(); } catch (e) {}
+    }
+    const c = peer.connect(seatId(s), { reliable: true, metadata: { from: mySlot } });
+    pendings.set(s, { c, at: Date.now() });
+    setupConn(c, s);
   }
-  pendingAt = Date.now();
-  pending = peer.connect(otherId, { reliable: true, metadata: { from: mySlot } });
-  setupConn(pending);
 }
 
 /* A link can die without ever telling us (laptop lid, router hiccup). Notice and redial. */
-function watchLink() {
-  if (!conn) return;
-  const pc = conn.peerConnection, st = pc && pc.iceConnectionState;
-  if (st === "failed" || st === "closed") badLink = 3;
-  else if (st === "disconnected") badLink++;
-  else badLink = 0;
-  if (badLink >= 3) { badLink = 0; friendLeft(true); }
+function watchLinks() {
+  Array.from(links.values()).forEach(l => {
+    const pc = l.conn && l.conn.peerConnection, st = pc && pc.iceConnectionState;
+    if (st === "failed" || st === "closed") l.bad = 3;
+    else if (st === "disconnected") l.bad++;
+    else l.bad = 0;
+    if (l.bad >= 3) linkLeft(l, true);
+  });
 }
-setInterval(() => { watchLink(); tryConnect(); }, 6000);
+setInterval(() => { watchLinks(); dial(false); }, 5000);
 window.addEventListener("online", () => { if (peer && peer.disconnected && !peer.destroyed) { try { peer.reconnect(); } catch (e) {} } else startPeer(); });
 
+function refreshStatus() {
+  if (!peer) return;
+  const ls = liveLinks();
+  if (!ls.length) { setStatus("Waiting for the others…"); return; }
+  const names = ls.filter(l => l.hello).map(l => l.name);
+  setStatus(names.length ? "Connected to " + names.join(", ") : "Connected", true);
+}
+
 const startedBy = c => (c && c.metadata && c.metadata.from) || "";
-function setupConn(c) {
+function setupConn(c, seat) {
+  const settle = () => { const pd = pendings.get(seat); if (pd && pd.c === c) pendings.delete(seat); };
+  const early = [];
+  let opened = false;
   c.on("open", () => {
-    if (conn && conn.open && conn !== c) {
-      // Both of us redialed at the same moment and now there are two links.
-      // Both sides keep the one that seat "a" started, so we always agree.
-      if (startedBy(c) === "a" && startedBy(conn) !== "a") { const old = conn; conn = c; try { old.close(); } catch (e) {} }
-      else { try { c.close(); } catch (e) {} return; }
+    settle(); opened = true;
+    let l = links.get(seat);
+    if (l && l.conn && l.conn.open && l.conn !== c) {
+      // Two links to the same person (both sides dialed at once). Both sides keep
+      // the one started from the earlier seat, so everyone agrees.
+      const a = startedBy(c), b = startedBy(l.conn);
+      if (!(a && (!b || a < b))) { try { c.close(); } catch (e) {} return; }
+      const old = l.conn; l.conn = c;
+      try { old.close(); } catch (e) {}
     }
-    conn = c; badLink = 0;
-    if (pending === c) pending = null;
+    if (!l) { l = { seat, id: seatId(seat), conn: c, name: "Friend", ver: "", legacy: false, hello: false, mic: null, screen: null, chip: null, bad: 0 }; links.set(seat, l); }
+    l.conn = c; l.bad = 0;
     c.send({ t: "hello", name: myName, v: VERSION });
-    sendAll();
-    setStatus(connectedAt ? "Connected to " + friendName : "Connected", true);
-    startMicCall();
-    if (screenStream) startScreenCall();
+    sendAllTo(c);
+    refreshStatus();
+    startMicCall(l);
+    if (screenStream) startScreenCall(l);
+    early.splice(0).forEach(d => { if (links.get(seat) === l && l.conn === c) onData(l, d); });
   });
-  c.on("data", d => { if (conn === c) onData(d); });
-  c.on("close", () => { if (pending === c) pending = null; if (conn === c) friendLeft(true); });
+  c.on("data", d => {
+    const l = links.get(seat);
+    if (l && l.conn === c) onData(l, d);
+    else if (!opened && early.length < 400) early.push(d);   // arrived a hair before the link finished opening: hold it
+  });
+  c.on("close", () => { settle(); const l = links.get(seat); if (l && l.conn === c) linkLeft(l, true); });
   c.on("error", e => console.warn("conn error", e));
 }
+
+/* "Who's here?" prints the plumbing into chat, for when something won't connect. */
+$("diagBtn").addEventListener("click", () => {
+  const sig = !peer ? "not connected to the matchmaking service" : peer.disconnected ? "matchmaking service: reconnecting" : "matchmaking service: OK";
+  sys("You: " + myName + " · v" + VERSION + " · lobby #" + room + " · seat " + (mySlot || "none yet") + " · " + sig);
+  const ls = Array.from(links.values());
+  if (!ls.length) sys("Nobody else is connected to you right now. Everyone must type the exact same room code and be on the same version.");
+  ls.forEach(l => {
+    const pc = l.conn && l.conn.peerConnection;
+    sys(l.name + ": seat " + l.seat + " · " + (l.legacy ? "very old version" : "v" + (l.ver || "?")) + " · link " + ((pc && pc.iceConnectionState) || (l.conn && l.conn.open ? "open" : "closed")));
+  });
+});
 
 /* desktop notification + taskbar flash when a message lands while you're in another app */
 function notify(m) {
@@ -1354,79 +1442,82 @@ function cmpVer(a, b) {
   return 0;
 }
 function offerUpdate(v) { $("updBtn").dataset.v = v; $("updBtn").hidden = false; }
-function versionCheck() {
-  if (friendLegacy) {
-    sys(friendName + " is on a very old Fufcord. Chat will get through, but rooms, calendar, sprints and notes won't sync until they close and reopen it (Ctrl+F5 in a browser).");
+function versionCheck(l) {
+  if (l.legacy) {
+    sys(l.name + " is on a very old Fufcord. Chat will get through, but rooms, calendar, sprints and notes won't sync until they close and reopen it (Ctrl+F5 in a browser).");
     return;
   }
-  const c = cmpVer(friendVer, VERSION);
-  if (c > 0) { sys(friendName + " is on a newer Fufcord (v" + friendVer + "). Click \"Update ready\" up top to match."); offerUpdate(friendVer); }
+  const c = cmpVer(l.ver, VERSION);
+  if (c > 0) { sys(l.name + " is on a newer Fufcord (v" + l.ver + "). Click \"Update ready\" up top to match."); offerUpdate(l.ver); }
   else if (c < 0) {
-    sys(friendName + " is on an older Fufcord (v" + friendVer + "). They've been told to update; some things may not sync until they do.");
-    try { conn.send({ t: "outdated", v: VERSION }); } catch (e) {}
+    sys(l.name + " is on an older Fufcord (v" + l.ver + "). They've been told to update; some things may not sync until they do.");
+    try { l.conn.send({ t: "outdated", v: VERSION }); } catch (e) {}
   }
 }
 
-function friendLeft(dropped) {
-  if (!conn) return;
-  const old = conn;
-  conn = null; friendVer = ""; friendLegacy = false;
-  try { old.close(); } catch (e) {}
-  sys(friendName + (dropped === true ? " dropped off. Fufcord will reconnect by itself when it can." : " left."));
-  play("leave");
-  connectedAt = 0;
-  $("friendChip").hidden = true; $("friendChip").classList.remove("talk");
+function linkLeft(l, dropped) {
+  if (links.get(l.seat) !== l) return;
+  links.delete(l.seat);
+  try { l.conn.close(); } catch (e) {}
+  [l.mic, l.screen].forEach(c => { if (c) { try { c.close(); } catch (e) {} } });
+  if (l.chip) l.chip.remove();
+  dropMedia(l.seat);
+  removeShare(l.seat);
+  if (l.hello) {
+    sys(l.name + (dropped === true ? " dropped off. Fufcord will reconnect by itself when it can." : " left."));
+    play("leave");
+  }
   $("typing").textContent = "";
-  setStatus("Waiting for your friend…");
-  hideRemoteScreen();
-  $("remoteAudio").srcObject = null;
-  if (micCall) { try { micCall.close(); } catch (e) {} micCall = null; }
-  if (screenCall) { try { screenCall.close(); } catch (e) {} screenCall = null; }
+  if (!links.size) connectedAt = 0;
+  refreshStatus();
 }
 
-function onData(d) {
+function gotMessage(it) {              // a chat line from someone else just landed
+  $("typing").textContent = "";
+  play("msg");
+  if (document.hidden) { unread++; document.title = "(" + unread + ") " + BASE_TITLE; }
+  if (document.hidden || !document.hasFocus()) notify(it);
+}
+
+function onData(l, d) {
   if (!d || typeof d !== "object") return;
   if (d.t === "hello") {
-    friendName = String(d.name || "Friend").slice(0, 24);
-    sys(friendName + " is here.");
-    setStatus("Connected to " + friendName, true);
-    $("friendChip").textContent = friendName; $("friendChip").hidden = false;
+    const first = !l.hello;
+    l.name = String(d.name || "Friend").slice(0, 24); l.hello = true;
+    l.ver = typeof d.v === "string" ? d.v.slice(0, 12) : "";
+    l.legacy = !l.ver;
+    if (!l.chip) { l.chip = el("span", { class: "chip" }); $("friendChips").appendChild(l.chip); }
+    l.chip.textContent = l.name;
     if (!connectedAt) connectedAt = Date.now();
-    play("join");
-    friendVer = typeof d.v === "string" ? d.v.slice(0, 12) : "";
-    friendLegacy = !friendVer;
-    versionCheck();
+    refreshStatus();
+    if (first) { sys(l.name + " is here."); play("join"); versionCheck(l); }
   }
   else if (d.t === "chat") {            // a plain chat line from one of the earliest builds
-    const it = { id: uid(), type: "msg", ch: "ch-general", who: friendName, text: str(d.text, 20000), ts: Date.now(), u: Date.now() };
+    const it = { id: uid(), type: "msg", ch: "ch-general", who: l.name, text: str(d.text, 20000), ts: Date.now(), u: Date.now() };
     db[it.id] = it; saveDb(); changed(it, false);
-    play("msg");
-    if (document.hidden) { unread++; document.title = "(" + unread + ") " + BASE_TITLE; }
-    if (document.hidden || !document.hasFocus()) notify(it);
+    gotMessage(it);
   }
   else if (d.t === "outdated") {        // the other side is newer than us
     if (typeof d.v === "string" && cmpVer(d.v, VERSION) > 0) offerUpdate(d.v.slice(0, 12));
   }
   else if (d.t === "sync") {
     if (!Array.isArray(d.items)) return;
-    let any = false;
-    d.items.slice(0, 500).forEach(r => { if (merge(r)) any = true; });
-    if (any) { saveDb(); pickActiveSprint(); renderAll(); }
+    const fresh = [];
+    d.items.slice(0, 500).forEach(r => { const it = merge(r); if (it) fresh.push(it); });
+    if (!fresh.length) return;
+    saveDb(); pickActiveSprint(); renderAll();
+    broadcast({ t: "sync", items: fresh }, l);     // pass news along, in case two people can't reach each other directly
   }
   else if (d.t === "put") {
     const it = merge(d.item);
     if (!it) return;
     saveDb();
     changed(it, false);
-    if (it.type === "msg" && !it.del) {
-      $("typing").textContent = "";
-      play("msg");
-      if (document.hidden) { unread++; document.title = "(" + unread + ") " + BASE_TITLE; }
-      if (document.hidden || !document.hasFocus()) notify(it);
-    }
+    broadcast({ t: "put", item: it }, l);
+    if (it.type === "msg" && !it.del) gotMessage(it);
   }
   else if (d.t === "typing") {
-    $("typing").textContent = friendName + " is typing…";
+    $("typing").textContent = l.name + " is typing…";
     clearTimeout(typingTimer);
     typingTimer = setTimeout(() => { $("typing").textContent = ""; }, 3000);
   }
@@ -1434,59 +1525,89 @@ function onData(d) {
     if (BOARD.includes(d.name) && Date.now() - lastSfx > 250) { lastSfx = Date.now(); play(d.name); }
   }
   else if (d.t === "react") { if (REACTS.includes(d.emoji)) floatUp(d.emoji); }
-  else if (d.t === "screen-stop") hideRemoteScreen();
-  else if (d.t === "bye") friendLeft(false);
+  else if (d.t === "screen-stop") removeShare(l.seat);
+  else if (d.t === "bye") linkLeft(l, false);
 }
 
 window.addEventListener("beforeunload", () => {
   try { if (dbKey) localStorage.setItem(dbKey, JSON.stringify(db)); } catch (e) {}
-  try { if (conn && conn.open) conn.send({ t: "bye" }); } catch (e) {}
+  broadcast({ t: "bye" });
   try { if (peer) peer.destroy(); } catch (e) {}
 });
 
 /* =====================================================================
    Media: every stream is a one-way call
    ===================================================================== */
-function startMicCall() {
-  if (!micStream || !conn || !peer) return;
-  if (micCall) { try { micCall.close(); } catch (e) {} }
-  micCall = peer.call(otherId, micStream, { metadata: { kind: "mic" } });
+function startMicCall(only) {         // send my voice to one person, or to everyone
+  if (!micStream || !peer) return;
+  (only ? [only] : liveLinks()).forEach(l => {
+    if (l.mic) { try { l.mic.close(); } catch (e) {} }
+    l.mic = peer.call(l.id, micStream, { metadata: { kind: "mic" } });
+  });
 }
-function startScreenCall() {
-  if (!screenStream || !conn || !peer) return;
-  if (screenCall) { try { screenCall.close(); } catch (e) {} }
+function startScreenCall(only) {      // send my screen to one person, or to everyone
+  if (!screenStream || !peer) return;
   const codec = $("codecSel").value;
-  screenCall = peer.call(otherId, screenStream, {
-    metadata: { kind: "screen" },
-    sdpTransform: sdp => preferCodec(sdp, codec)
+  (only ? [only] : liveLinks()).forEach(l => {
+    if (l.screen) { try { l.screen.close(); } catch (e) {} }
+    const call = l.screen = peer.call(l.id, screenStream, {
+      metadata: { kind: "screen" },
+      sdpTransform: sdp => preferCodec(sdp, codec)
+    });
+    const pc = call && call.peerConnection;
+    if (pc) pc.addEventListener("connectionstatechange", () => { if (pc.connectionState === "connected" && l.screen === call) applyTuning(); });
   });
   lastOut = null;
-  const call = screenCall;
   applyTuning();
-  const pc = call.peerConnection;
-  if (pc) pc.addEventListener("connectionstatechange", () => { if (pc.connectionState === "connected" && screenCall === call) applyTuning(); });
 }
 function onCall(call) {
-  const kind = call.metadata && call.metadata.kind;
+  const seat = seatOf(call.peer), kind = call.metadata && call.metadata.kind;
+  if (!seat) { try { call.close(); } catch (e) {} return; }
   call.answer();
   call.on("stream", s => {
-    if (kind === "screen") showRemoteScreen(s, call);
-    else { const a = $("remoteAudio"); a.srcObject = s; a.play().catch(() => {}); watchRemote(s); }
+    if (kind === "screen") addShare(seat, s, call);
+    else { const m = getMedia(seat); m.el.srcObject = s; m.el.play().catch(() => {}); watchRemote(seat, s); }
   });
-  call.on("close", () => { if (kind === "screen" && remoteScreenCall === call) hideRemoteScreen(); });
+  call.on("close", () => { const sh = shares.get(seat); if (kind === "screen" && sh && sh.call === call) removeShare(seat); });
+}
+
+/* Several people can share at once; the stage shows one, with tabs to flip between them. */
+const nameOf = seat => { const l = links.get(seat); return (l && l.hello && l.name) || "Friend"; };
+function addShare(seat, stream, call) {
+  const fresh = !shares.has(seat);
+  shares.set(seat, { stream, call });
+  if (fresh && curView !== "screen") sys(nameOf(seat) + " started sharing their screen.");
+  if (!watching || watching === seat || !shares.has(watching)) watch(seat); else renderShareTabs();
+}
+function removeShare(seat) {
+  if (!shares.delete(seat)) return;
+  if (watching === seat) watch(shares.size ? shares.keys().next().value : "");
+  else renderShareTabs();
+}
+function watch(seat) {
+  const sh = seat && shares.get(seat);
+  watching = sh ? seat : "";
+  if (sh) showRemoteScreen(sh.stream, sh.call); else hideRemoteScreen();
+  renderShareTabs();
+}
+function renderShareTabs() {
+  const box = $("shareTabs");
+  box.textContent = "";
+  box.classList.toggle("show", shares.size > 1);
+  shares.forEach((sh, seat) => box.appendChild(el("button", { type: "button", class: "small" + (seat === watching ? " on" : ""), text: nameOf(seat), onclick: () => watch(seat) })));
 }
 function showRemoteScreen(stream, call) {
-  const fresh = !remoteScreenCall;
   remoteScreenCall = call; lastIn = null;
   const v = $("remoteVideo");
-  v.srcObject = stream; v.style.display = "block";
+  if (v.srcObject !== stream) v.srcObject = stream;
+  v.style.display = "block";
   v.volume = +$("volIn").value;
   v.play().catch(() => {});
   $("empty").style.display = "none";
   $("remoteStats").style.display = "block";
   $("remoteStats").textContent = "connecting…";
   $("zoomBar").classList.add("show"); resetZoom();
-  if (curView !== "screen") { $("liveTag").hidden = false; if (fresh) sys(friendName + " started sharing their screen."); }
+  if (curView !== "screen") $("liveTag").hidden = false;
 }
 function hideRemoteScreen() {
   remoteScreenCall = null;
@@ -1526,33 +1647,36 @@ async function toggleShare() {
   $("localVideo").srcObject = s;
   $("localWrap").style.display = "block";
   $("shareBtn").textContent = "Stop sharing"; $("shareBtn").className = "warn";
-  if (conn) startScreenCall();
+  startScreenCall();
 }
 function stopShare() {
   if (!screenStream) return;
   screenStream.getTracks().forEach(t => t.stop());
   screenStream = null;
-  if (screenCall) { try { screenCall.close(); } catch (e) {} screenCall = null; }
-  try { if (conn && conn.open) conn.send({ t: "screen-stop" }); } catch (e) {}
+  links.forEach(l => { if (l.screen) { try { l.screen.close(); } catch (e) {} l.screen = null; } });
+  broadcast({ t: "screen-stop" });
   $("localVideo").srcObject = null;
   $("localWrap").style.display = "none";
   $("shareBtn").textContent = "Share screen"; $("shareBtn").className = "on";
 }
 function applyTuning() {
-  if (!screenCall || !screenCall.peerConnection) return;
   const code = $("modeSel").value === "code";
   const vt = screenStream && screenStream.getVideoTracks()[0];
   if (vt) { try { vt.contentHint = code ? "text" : "motion"; } catch (e) {} }
-  screenCall.peerConnection.getSenders().forEach(sender => {
-    if (!sender.track || sender.track.kind !== "video") return;
-    try {
-      const p = sender.getParameters();
-      if (!p.encodings || !p.encodings.length) return;
-      p.encodings[0].maxBitrate = +$("rateSel").value * 1000000;
-      p.encodings[0].maxFramerate = modeFps();
-      p.degradationPreference = code ? "maintain-resolution" : "maintain-framerate";
-      sender.setParameters(p).catch(() => {});
-    } catch (e) {}
+  links.forEach(l => {
+    const pc = l.screen && l.screen.peerConnection;
+    if (!pc) return;
+    pc.getSenders().forEach(sender => {
+      if (!sender.track || sender.track.kind !== "video") return;
+      try {
+        const p = sender.getParameters();
+        if (!p.encodings || !p.encodings.length) return;
+        p.encodings[0].maxBitrate = +$("rateSel").value * 1000000;
+        p.encodings[0].maxFramerate = modeFps();
+        p.degradationPreference = code ? "maintain-resolution" : "maintain-framerate";
+        sender.setParameters(p).catch(() => {});
+      } catch (e) {}
+    });
   });
 }
 function preferCodec(sdp, codec) {
@@ -1597,7 +1721,8 @@ setInterval(async () => {
   try {
     const i = await readStats(remoteScreenCall, "inbound-rtp", lastIn);
     if (i) { lastIn = i; if (i.text) $("remoteStats").textContent = i.text; }
-    const o = await readStats(screenCall, "outbound-rtp", lastOut);
+    const out = Array.from(links.values()).find(l => l.screen);
+    const o = await readStats(out && out.screen, "outbound-rtp", lastOut);
     if (o) { lastOut = o; $("localStats").textContent = "you · " + o.text; }
   } catch (e) {}
 }, 1000);
@@ -1608,8 +1733,8 @@ setInterval(async () => {
 $("fun").addEventListener("click", ev => {
   const b = ev.target.closest("button");
   if (!b) return;
-  if (b.dataset.sfx) { play(b.dataset.sfx); if (conn && conn.open) conn.send({ t: "sfx", name: b.dataset.sfx }); }
-  if (b.dataset.react) { floatUp(b.dataset.react); if (conn && conn.open) conn.send({ t: "react", emoji: b.dataset.react }); }
+  if (b.dataset.sfx) { play(b.dataset.sfx); broadcast({ t: "sfx", name: b.dataset.sfx }); }
+  if (b.dataset.react) { floatUp(b.dataset.react); broadcast({ t: "react", emoji: b.dataset.react }); }
 });
 function paintSfxBtn() { $("sfxBtn").textContent = sfxOn ? "Sounds on" : "Sounds off"; $("sfxBtn").className = sfxOn ? "" : "warn"; }
 paintSfxBtn();
@@ -1620,7 +1745,7 @@ $("sfxBtn").addEventListener("click", () => {
 });
 $("snapBtn").addEventListener("click", () => {
   const v = $("remoteVideo");
-  if (!v.srcObject || !v.videoWidth) { sys("Nothing to snapshot: your friend isn't sharing."); return; }
+  if (!v.srcObject || !v.videoWidth) { sys("Nothing to snapshot: nobody is sharing."); return; }
   const c = document.createElement("canvas");
   c.width = v.videoWidth; c.height = v.videoHeight;
   c.getContext("2d").drawImage(v, 0, 0);
@@ -1635,7 +1760,7 @@ async function floatOnTop() {
   const v = $("remoteVideo");
   try {
     if (document.pictureInPictureElement) { await document.exitPictureInPicture(); return; }
-    if (!v.srcObject) { sys("Nothing to float: your friend isn't sharing."); return; }
+    if (!v.srcObject) { sys("Nothing to float: nobody is sharing."); return; }
     await v.requestPictureInPicture();
   } catch (e) { sys("Float on top isn't available in this browser."); }
 }
@@ -1690,10 +1815,10 @@ $("spkSel").addEventListener("change", () => {
 });
 $("modeSel").addEventListener("change", applyTuning);
 $("rateSel").addEventListener("change", applyTuning);
-$("codecSel").addEventListener("change", () => { if (screenStream && conn) startScreenCall(); });
+$("codecSel").addEventListener("change", () => { if (screenStream) startScreenCall(); });
 $("volIn").addEventListener("input", () => {
   const v = +$("volIn").value;
-  $("remoteAudio").volume = v; $("remoteVideo").volume = v;
+  $("remoteVideo").volume = v; media.forEach(m => { m.el.volume = v; });
 });
 /* version label + "is there a newer Fufcord?" check */
 const BASE_TITLE = "Fufcord v" + VERSION;
