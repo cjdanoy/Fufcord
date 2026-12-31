@@ -7,5 +7,11 @@ contextBridge.exposeInMainWorld('fufDesktop', {
   flash: () => ipcRenderer.send('fuf:flash'),
   retry: () => ipcRenderer.send('fuf:retry'),
   onMuteHotkey: cb => { ipcRenderer.on('fuf:muteHotkey', () => { try { cb(); } catch (e) {} }); },
+  sysAudio: {
+    start: () => ipcRenderer.invoke('fuf:sysAudioStart'),
+    stop: () => ipcRenderer.send('fuf:sysAudioStop'),
+    onData: cb => { ipcRenderer.on('fuf:sysAudio', (ev, bytes) => { try { cb(bytes); } catch (e) {} }); },
+    onEnd: cb => { ipcRenderer.on('fuf:sysAudioEnd', (ev, why) => { try { cb(String(why || '')); } catch (e) {} }); }
+  },
   onClipHotkey: cb => { ipcRenderer.on('fuf:clipHotkey', (ev, n) => { try { cb(Number(n)); } catch (e) {} }); }
 });

@@ -32,7 +32,7 @@
   <h2>Windows</h2><div class="grid" id="windows"></div>
 </main>
 <footer>
-  <label><input type="checkbox" id="audio"> Share computer sound too (your friend may hear their own voice echo)</label>
+  <label id="audioRow"><input type="checkbox" id="audio"> Share computer sound too (your friend may hear their own voice echo)</label>
   <span class="spacer"></span>
   <button class="btn" id="cancel">Cancel</button>
 </footer>
@@ -42,6 +42,7 @@ document.getElementById("cancel").addEventListener("click", () => window.picker.
 document.addEventListener("keydown", ev => { if (ev.key === "Escape") window.picker.cancel(); });
 window.picker.sources().then(res => {
   document.getElementById("audio").checked = !!res.sound;
+  document.getElementById("audioRow").hidden = !res.askSound;   // newer Fufcord picks the sound source in the bottom bar instead
   res.sources.forEach(s => {
     const b = document.createElement("button");
     b.className = "src";

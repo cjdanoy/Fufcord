@@ -21,6 +21,13 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - name: Build the sound helper (fufaudio.exe)
+        shell: cmd
+        run: |
+          for /f "usebackq tokens=*" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath`) do set "VSDIR=%%i"
+          call "%VSDIR%\VC\Auxiliary\Build\vcvars64.bat" || exit /b 1
+          cl /nologo /O2 /MT /EHsc /W3 /DUNICODE /D_UNICODE native\fufaudio.cpp /Fe:native\fufaudio.exe /Fo:native\ /link ole32.lib mmdevapi.lib || exit /b 1
+          native\fufaudio.exe --version || exit /b 1
       - run: npm install --no-audit --no-fund
       - run: npm run dist
         env:

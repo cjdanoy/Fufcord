@@ -5,6 +5,7 @@
 // mute hotkey, and taskbar flashing.
 const { app, BrowserWindow, session, desktopCapturer, ipcMain, shell, globalShortcut, Menu } = require('electron');
 const path = require('path');
+const { spawn } = require('child_process');
 
 const APP_URL = 'https://cjdanoy.github.io/Fufcord/';
 const MUTE_KEY = 'CommandOrControl+Shift+M';
@@ -15,7 +16,8 @@ let win = null;
 let picker = null;
 let pickerSources = [];
 let pickerResolve = null;
-let wantSound = false;      // remembered "share computer sound" choice; off by default
+let wantSound = false;
+let pickerAsksSound = false;      // remembered "share computer sound" choice; off by default
 let lastPick = null;        // { source, at } so a quick picture-only retry doesn't reopen the picker
 
 const isOurs = url => typeof url === 'string' && url.startsWith(APP_URL);
@@ -58,6 +60,7 @@ function start() {
       try { callback({ video: again }); } catch (e) {}
       return;
     }
+    pickerAsksSound = !!request.audioRequested;
     pickSource().then(choice => {
       if (!choice) { callback(null); return; }
       lastPick = { source: choice.source, at: Date.now() };
@@ -149,9 +152,9 @@ function pickSource() {
   });
 }
 const fromPicker = ev => picker && ev.sender === picker.webContents;
-ipcMain.handle('picker:sources', ev => fromPicker(ev) ? { sound: wantSound, sources: pickerSources.map(s => ({
+ipcMain.handle('picker:sources', ev => fromPicker(ev) ? { sound: wantSound, askSound: pickerAsksSound, sources: pickerSources.map(s => ({
   id: s.id, name: s.name, isScreen: s.id.startsWith('screen:'), thumb: s.thumbnail.isEmpty() ? '' : s.thumbnail.toDataURL()
-})) } : { sound: false, sources: [] });
+})) } : { sound: false, askSound: false, sources: [] });
 ipcMain.on('picker:choose', (ev, id, audio) => {
   if (!fromPicker(ev)) return;
   const source = pickerSources.find(s => s.id === id);
@@ -163,5 +166,58 @@ ipcMain.on('picker:choose', (ev, id, audio) => {
 });
 ipcMain.on('picker:cancel', ev => { if (fromPicker(ev) && picker) picker.close(); });
 
-app.on('will-quit', () => globalShortcut.unregisterAll());
+// ---- computer sound for screen shares ----
+// Chromium's own "share system audio" fails on some audio hardware, so the app ships a tiny
+// helper (fufaudio.exe) that asks Windows for the audio directly and pipes it in here.
+let helper = null;
+function stopSysAudio() {
+  const h = helper;
+  helper = null;
+  if (h) { try { h.kill(); } catch (e) {} }
+}
+ipcMain.handle('fuf:sysAudioStart', ev => new Promise(resolve => {
+  if (!fromApp(ev)) { resolve({ error: 'not allowed' }); return; }
+  if (process.platform !== 'win32') { resolve({ error: 'computer sound is Windows-only' }); return; }
+  stopSysAudio();
+  let child;
+  try {
+    child = spawn(path.join(process.resourcesPath, 'fufaudio.exe'), [String(process.pid)], { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
+  } catch (e) { resolve({ error: String((e && e.message) || e) }); return; }
+  helper = child;
+  let answered = false, head = Buffer.alloc(0), rest = Buffer.alloc(0), errText = '';
+  const answer = v => { if (!answered) { answered = true; clearTimeout(timer); resolve(v); } };
+  const timer = setTimeout(() => {
+    answer({ error: 'the sound helper did not start' + (errText ? ' (' + errText.trim() + ')' : '') });
+    if (helper === child) stopSysAudio();
+  }, 6000);
+  child.stderr.on('data', d => { errText = (errText + d.toString()).slice(-300); });
+  child.on('error', e => { if (helper === child) helper = null; answer({ error: String((e && e.message) || e) }); });
+  child.on('exit', code => {
+    const was = helper === child;
+    if (was) helper = null;
+    const late = answered;
+    answer({ error: 'the sound helper quit (' + code + ') ' + errText.trim() });
+    if (late && was && win) win.webContents.send('fuf:sysAudioEnd', errText.trim());
+  });
+  child.stdout.on('data', chunk => {
+    if (!answered) {
+      head = Buffer.concat([head, chunk]);
+      if (head.length < 12) return;
+      if (head.toString('latin1', 0, 4) !== 'FUFA') { answer({ error: 'the sound helper sent something unexpected' }); if (helper === child) stopSysAudio(); return; }
+      chunk = head.subarray(12);
+      answer({ rate: head.readUInt32LE(4), mode: head.readUInt32LE(8) });
+    }
+    if (helper !== child || !win || !chunk.length) return;
+    const data = rest.length ? Buffer.concat([rest, chunk]) : chunk;
+    const usable = data.length - (data.length % 4);          // whole stereo frames only
+    rest = Buffer.from(data.subarray(usable));
+    if (!usable) return;
+    const out = new Uint8Array(usable);                       // its own exact-size buffer, cheap to send
+    out.set(data.subarray(0, usable));
+    win.webContents.send('fuf:sysAudio', out);
+  });
+}));
+ipcMain.on('fuf:sysAudioStop', ev => { if (win && ev.sender === win.webContents) stopSysAudio(); });
+
+app.on('will-quit', () => { stopSysAudio(); globalShortcut.unregisterAll(); });
 app.on('window-all-closed', () => app.quit());
