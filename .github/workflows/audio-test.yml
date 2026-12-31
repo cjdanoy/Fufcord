@@ -57,6 +57,9 @@ jobs:
           ls -la dist/win-unpacked/resources/
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: "false"
+      - name: Storage folder test
+        working-directory: desktop
+        run: node test-store.js
       - name: Capture test
         shell: pwsh
         env:

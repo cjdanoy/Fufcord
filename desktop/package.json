@@ -1,6 +1,6 @@
 {
   "name": "fufcord",
-  "version": "2.4.0",
+  "version": "2.5.0",
   "description": "Fufcord desktop app: two-person voice, sharp screen share and a tiny studio workspace.",
   "author": "cjdanoy",
   "license": "UNLICENSED",
@@ -20,6 +20,7 @@
     "files": [
       "main.js",
       "preload.js",
+      "store.js",
       "picker.html",
       "picker-preload.js",
       "offline.html",

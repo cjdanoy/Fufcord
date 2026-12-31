@@ -13,6 +13,18 @@ contextBridge.exposeInMainWorld('fufDesktop', {
     onData: cb => { ipcRenderer.on('fuf:sysAudio', (ev, bytes) => { try { cb(bytes); } catch (e) {} }); },
     onEnd: cb => { ipcRenderer.on('fuf:sysAudioEnd', (ev, why) => { try { cb(String(why || '')); } catch (e) {} }); }
   },
+  store: {
+    info: () => ipcRenderer.invoke('fuf:storeInfo'),
+    pick: () => ipcRenderer.invoke('fuf:storePick'),
+    clear: () => ipcRenderer.invoke('fuf:storeClear'),
+    read: rel => ipcRenderer.invoke('fuf:storeRead', String(rel)),
+    write: (rel, bytes) => ipcRenderer.invoke('fuf:storeWrite', String(rel), bytes),
+    stat: rel => ipcRenderer.invoke('fuf:storeStat', String(rel)),
+    list: rel => ipcRenderer.invoke('fuf:storeList', String(rel)),
+    del: rel => ipcRenderer.invoke('fuf:storeDel', String(rel)),
+    delDir: name => ipcRenderer.invoke('fuf:storeDelDir', String(name)),
+    reveal: rel => ipcRenderer.send('fuf:storeReveal', String(rel))
+  },
   ptt: {
     watch: vk => ipcRenderer.send('fuf:pttWatch', Number(vk) | 0),
     stop: () => ipcRenderer.send('fuf:pttStop'),

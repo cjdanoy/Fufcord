@@ -1,5 +1,5 @@
 // Fufcord service worker: always try the network first so updates land, fall back to the saved copy offline.
-const C = "fufcord-v5";
+const C = "fufcord-v6";
 self.addEventListener("install", e => {
   self.skipWaiting();
   e.waitUntil(caches.open(C).then(c => c.addAll(["./", "manifest.json", "icon-192.png", "icon-512.png"])).catch(() => {}));

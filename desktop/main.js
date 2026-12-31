@@ -3,7 +3,7 @@
 // updates itself), and adds the things a browser tab can't do: a real
 // always-on-top window, its own screen picker with system audio, a global
 // mute hotkey, and taskbar flashing.
-const { app, BrowserWindow, session, desktopCapturer, ipcMain, shell, globalShortcut, Menu } = require('electron');
+const { app, BrowserWindow, session, desktopCapturer, ipcMain, shell, globalShortcut, Menu, dialog } = require('electron');
 const path = require('path');
 const { spawn } = require('child_process');
 
@@ -247,6 +247,38 @@ ipcMain.handle('fuf:sysAudioStart', ev => new Promise(resolve => {
   });
 }));
 ipcMain.on('fuf:sysAudioStop', ev => { if (win && ev.sender === win.webContents) stopSysAudio(); });
+
+// ---------- storage folder ----------
+// Where Fufcord keeps a lobby's chat, files and drawings when the user picks a folder (a drive
+// or a NAS share). Only a folder chosen in the system's own folder dialog is ever used.
+const { makeStore } = require('./store.js');
+const storeCfg = () => path.join(app.getPath('userData'), 'fuf-store.json');
+let storeRoot = '';
+try { const c = JSON.parse(require('fs').readFileSync(storeCfg(), 'utf8')); if (c && typeof c.root === 'string') storeRoot = c.root; } catch (e) {}
+const fufStore = makeStore(() => storeRoot);
+function saveStoreRoot(r) { storeRoot = r || ''; try { require('fs').writeFileSync(storeCfg(), JSON.stringify({ root: storeRoot })); } catch (e) {} }
+const storeInfo = async () => ({ root: storeRoot, base: fufStore.base(), ok: await fufStore.rootOk() });
+ipcMain.handle('fuf:storeInfo', ev => fromApp(ev) ? storeInfo() : null);
+ipcMain.handle('fuf:storePick', async ev => {
+  if (!fromApp(ev)) return null;
+  const r = await dialog.showOpenDialog(win, { title: 'Where should Fufcord keep its files?', buttonLabel: 'Use this folder', defaultPath: storeRoot || undefined, properties: ['openDirectory', 'createDirectory'] });
+  if (r.canceled || !r.filePaths || !r.filePaths[0]) return null;
+  saveStoreRoot(r.filePaths[0]);
+  return storeInfo();
+});
+ipcMain.handle('fuf:storeClear', ev => { if (fromApp(ev)) saveStoreRoot(''); return true; });
+ipcMain.handle('fuf:storeRead', (ev, rel) => fromApp(ev) ? fufStore.read(rel) : null);
+ipcMain.handle('fuf:storeWrite', (ev, rel, bytes) => fromApp(ev) ? fufStore.write(rel, bytes) : 0);
+ipcMain.handle('fuf:storeStat', (ev, rel) => fromApp(ev) ? fufStore.stat(rel) : 0);
+ipcMain.handle('fuf:storeList', (ev, rel) => fromApp(ev) ? fufStore.list(rel) : []);
+ipcMain.handle('fuf:storeDel', (ev, rel) => fromApp(ev) ? fufStore.del(rel) : false);
+ipcMain.handle('fuf:storeDelDir', (ev, name) => fromApp(ev) ? fufStore.delDir(name) : false);
+ipcMain.on('fuf:storeReveal', (ev, rel) => {
+  if (!fromApp(ev)) return;
+  const f = fufStore.resolve(String(rel || ''));
+  if (!f) return;
+  require('fs').stat(f, (err, st) => { if (err) return; if (st.isDirectory()) shell.openPath(f); else shell.showItemInFolder(f); });
+});
 
 // ---------- push to talk from any program ----------
 // A tiny helper (fufkey.exe) watches the one key you picked and reports down / up.
