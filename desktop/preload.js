@@ -6,5 +6,6 @@ contextBridge.exposeInMainWorld('fufDesktop', {
   info: () => ipcRenderer.invoke('fuf:info'),
   flash: () => ipcRenderer.send('fuf:flash'),
   retry: () => ipcRenderer.send('fuf:retry'),
-  onMuteHotkey: cb => { ipcRenderer.on('fuf:muteHotkey', () => { try { cb(); } catch (e) {} }); }
+  onMuteHotkey: cb => { ipcRenderer.on('fuf:muteHotkey', () => { try { cb(); } catch (e) {} }); },
+  onClipHotkey: cb => { ipcRenderer.on('fuf:clipHotkey', (ev, n) => { try { cb(Number(n)); } catch (e) {} }); }
 });

@@ -181,6 +181,22 @@
   .card .t { overflow-wrap: anywhere; }
   .card .meta { margin-top: 4px; font-size: 11px; color: var(--dim); display: flex; gap: 8px; flex-wrap: wrap; }
 
+  /* soundboard */
+  #sbView section { padding: 14px 16px 4px; }
+  #sbView h3 { margin: 0 0 10px; font-size: 11px; font-weight: 700; letter-spacing: .18em; text-transform: uppercase; border-bottom: 2px solid var(--line); padding-bottom: 4px; }
+  #sbView .hint { color: var(--dim); font-size: 12px; }
+  #sbGrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 10px; }
+  #sbGrid button { padding: 12px 8px; }
+  #sbGrid button.epic { background: var(--danger); color: var(--onaccent); font-weight: 700; letter-spacing: .12em; text-transform: uppercase; }
+  #clipList { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 10px; }
+  .clip { display: flex; align-items: center; gap: 8px; background: var(--panel); border: 2px solid var(--line); border-radius: 6px; padding: 8px; box-shadow: 3px 3px 0 var(--shadow); }
+  .clip kbd { font: 700 11px var(--mono); border: 2px solid var(--line); border-radius: 4px; padding: 1px 5px; background: var(--panel2); white-space: nowrap; }
+  .clip input { flex: 1; min-width: 0; background: var(--panel2); border: 2px solid var(--line); border-radius: 4px; padding: 4px 6px; }
+  .clip button { padding: 4px 9px; font-size: 12px; box-shadow: 2px 2px 0 var(--shadow); }
+  #ttsRow { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+  #ttsText { flex: 1; min-width: 220px; background: var(--panel2); border: 2px solid var(--line); border-radius: 6px; padding: 8px 10px; }
+  #ttsVoice { max-width: 240px; }
+
   /* sticky notes */
   #notesView { display: flex; flex-direction: column; overflow: hidden; }
   #noteBoard { flex: 1; overflow: auto; }
@@ -213,7 +229,7 @@
   footer select { font-weight: 400; letter-spacing: 0; text-transform: none; font-size: 13px; padding: 5px 8px; }
   footer .spacer { flex: 1; }
   input[type=range] { width: 90px; accent-color: var(--teal); }
-  #micSel, #spkSel { max-width: 170px; }
+  #micSel, #spkSel, #shareSnd { max-width: 170px; }
   #meter { width: 64px; height: 12px; background: var(--panel2); border: 2px solid var(--line); border-radius: 6px; overflow: hidden; display: inline-block; }
   #meterBar { display: block; height: 100%; width: 0; background: var(--teal); transition: width .08s linear; }
 
@@ -339,6 +355,7 @@
     </div>
     <h4>Call</h4>
     <button class="navItem" data-view="screen"><span class="name">Screen share</span><span class="live" id="liveTag" hidden>LIVE</span></button>
+    <button class="navItem" data-view="sb"><span class="name">Soundboard</span></button>
     <h4>Chat rooms <button id="addChBtn" title="New chat room" aria-label="New chat room">+</button></h4>
     <div id="chList"></div>
     <h4>Team</h4>
@@ -400,6 +417,35 @@
       <div id="board"></div>
     </div>
 
+    <div id="sbView" class="view" data-name="sb" hidden>
+      <div class="toolbar">
+        <h2>Soundboard</h2>
+        <label class="hint" for="sfxVol">Sound volume</label>
+        <input id="sfxVol" type="range" min="0" max="1" step="0.05" value="0.8">
+        <span class="spacer"></span>
+        <span class="hint">Everything here plays for the whole lobby.</span>
+      </div>
+      <section>
+        <h3>Sounds</h3>
+        <div id="sbGrid"></div>
+      </section>
+      <section>
+        <h3>Your voice clips</h3>
+        <p class="hint" id="clipHint">Record up to 10 seconds per slot. Play a slot with Alt+1 to Alt+8 while Fufcord is in front.</p>
+        <div id="clipList"></div>
+      </section>
+      <section>
+        <h3>Text to speech</h3>
+        <div id="ttsRow">
+          <input id="ttsText" maxlength="300" placeholder="Type something for the robot to say to everyone… (Enter)" autocomplete="off">
+          <select id="ttsVoice" aria-label="Voice"></select>
+          <label class="hint">Pitch <input id="ttsPitch" type="range" min="0.3" max="2" step="0.1" value="1"></label>
+          <button id="ttsBtn" class="on" type="button">Speak</button>
+        </div>
+        <p class="hint">Tip: typing <b>/tts your words</b> in any chat room does the same thing.</p>
+      </section>
+    </div>
+
     <div id="notesView" class="view" data-name="notes" hidden>
       <div class="toolbar">
         <h2>Sticky notes</h2>
@@ -420,7 +466,9 @@
       <button type="button" data-sfx="bell">🔔 Bell</button>
       <button type="button" data-sfx="whistle">Whistle</button>
       <button type="button" data-sfx="horn">📯 Horn</button>
-      <button type="button" data-sfx="fuf">Fuf</button>
+      <button type="button" data-sfx="fuf">FUF</button>
+      <button type="button" data-sfx="tada">🎉</button>
+      <button type="button" data-sfx="rimshot">🥁</button>
       <button type="button" data-react="👍" aria-label="Thumbs up">👍</button>
       <button type="button" data-react="😂" aria-label="Laugh">😂</button>
       <button type="button" data-react="🔥" aria-label="Fire">🔥</button>
@@ -434,6 +482,7 @@
     <label>Mic <select id="micSel" aria-label="Microphone"></select></label>
     <span id="meter" title="Your mic level" role="img" aria-label="Mic level"><span id="meterBar"></span></span>
     <button id="shareBtn" class="on">Share screen</button>
+    <label title="What audio goes out with your screen share">Share sound <select id="shareSnd" aria-label="Sound to send with your screen share"></select></label>
     <label>Mode
       <select id="modeSel">
         <option value="code">Code (sharp text)</option>
@@ -477,7 +526,7 @@
 "use strict";
 const $ = id => document.getElementById(id);
 const PREFIX = "fufcord-v1-";
-const VERSION = "2.5.0";   // keep in step with version.json
+const VERSION = "2.6.0";   // keep in step with version.json
 
 /* tiny DOM builder: el("div", {class:"x", text:"hi", onclick:fn}, child, "text") */
 function el(tag, props, ...kids) {
@@ -724,6 +773,7 @@ $("chatIn").addEventListener("keydown", ev => {
   ev.preventDefault();
   const text = $("chatIn").value.trim();
   if (!text) return;
+  if (/^\/tts(\s|$)/i.test(text)) { sendTts(text.slice(4)); $("chatIn").value = ""; return; }
   put({ id: uid(), type: "msg", ch: curCh, who: myName, text, ts: Date.now() });
   $("chatIn").value = "";
 });
@@ -1106,6 +1156,17 @@ async function listDevices() {
   let spk = "";
   try { spk = localStorage.getItem("fc_spk") || ""; } catch (e) {}
   fillSel($("spkSel"), devs.filter(d => d.kind === "audiooutput"), spk || "default", "Speaker");
+  // What to send as "computer sound" with a screen share. Normal capture fails with some audio
+  // drivers, so any input can stand in: an interface's Loopback channel, Stereo Mix, a virtual cable.
+  let snd = "sys";
+  try { snd = localStorage.getItem("fc_shareSnd") || "sys"; } catch (e) {}
+  const ss = $("shareSnd");
+  ss.textContent = "";
+  ss.appendChild(el("option", { value: "sys", text: "Computer sound" }));
+  ss.appendChild(el("option", { value: "off", text: "No sound" }));
+  devs.filter(d => d.kind === "audioinput" && d.deviceId !== "default" && d.deviceId !== "communications")
+    .forEach((d, i) => ss.appendChild(el("option", { value: "in:" + d.deviceId, text: "Input: " + (d.label || "device " + (i + 1)) })));
+  ss.value = Array.from(ss.options).some(o => o.value === snd) ? snd : "sys";
 }
 if (navigator.mediaDevices && navigator.mediaDevices.addEventListener) navigator.mediaDevices.addEventListener("devicechange", listDevices);
 
@@ -1194,6 +1255,18 @@ setInterval(() => {
 
 let sfxOn = true, lastSfx = 0;
 try { sfxOn = localStorage.getItem("fc_sfx") !== "0"; } catch (e) {}
+let sfxBus = null, sfxVol = 0.8;
+try { const v = parseFloat(localStorage.getItem("fc_sfxVol")); if (v >= 0 && v <= 1) sfxVol = v; } catch (e) {}
+function sfxOut() {                    // everything goes through one volume knob and a limiter so stacked sounds don't crackle
+  const c = actx();
+  if (!sfxBus) {
+    const comp = c.createDynamicsCompressor();
+    sfxBus = c.createGain();
+    sfxBus.connect(comp); comp.connect(c.destination);
+  }
+  sfxBus.gain.value = sfxVol;
+  return sfxBus;
+}
 function tone(f0, at, dur, o) {
   o = o || {};
   const c = actx(), t = c.currentTime + at, osc = c.createOscillator(), g = c.createGain();
@@ -1201,31 +1274,67 @@ function tone(f0, at, dur, o) {
   osc.frequency.setValueAtTime(f0, t);
   if (o.to) osc.frequency.exponentialRampToValueAtTime(o.to, t + dur);
   g.gain.setValueAtTime(0.0001, t);
-  g.gain.exponentialRampToValueAtTime(o.vol || 0.15, t + 0.012);
+  g.gain.exponentialRampToValueAtTime(o.vol || 0.15, t + (o.att || 0.012));
   g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-  osc.connect(g); g.connect(c.destination);
+  if (o.lp) {
+    const f = c.createBiquadFilter(); f.type = "lowpass"; f.frequency.setValueAtTime(o.lp, t);
+    if (o.lpTo) f.frequency.exponentialRampToValueAtTime(o.lpTo, t + dur);
+    osc.connect(f); f.connect(g);
+  } else osc.connect(g);
+  g.connect(sfxOut());
   osc.start(t); osc.stop(t + dur + 0.05);
 }
-function puff(at, dur, freq, vol) {
-  const c = actx(), t = c.currentTime + at, n = Math.floor(c.sampleRate * dur);
+function puff(at, dur, freq, vol, type) {
+  const c = actx(), t = c.currentTime + at, n = Math.max(1, Math.floor(c.sampleRate * dur));
   const buf = c.createBuffer(1, n, c.sampleRate), d = buf.getChannelData(0);
   for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1;
   const src = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain();
-  src.buffer = buf; f.type = "lowpass"; f.frequency.value = freq;
+  src.buffer = buf; f.type = type || "lowpass"; f.frequency.value = freq;
   g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-  src.connect(f); f.connect(g); g.connect(c.destination);
+  src.connect(f); f.connect(g); g.connect(sfxOut());
   src.start(t);
 }
 const SFX = {
   bell()    { [1, 2.76, 5.4].forEach((m, i) => tone(880 * m, 0, 1.4 / (i + 1), { vol: 0.18 / (i + 1) })); },
   whistle() { tone(600, 0, 0.45, { to: 2400 }); tone(2400, 0.45, 0.35, { to: 700 }); },
   horn()    { [311, 392, 466].forEach(f => { tone(f, 0, 0.7, { type: "sawtooth", vol: 0.08 }); tone(f * 1.01, 0, 0.7, { type: "sawtooth", vol: 0.08 }); }); },
-  fuf()     { puff(0, 0.12, 900, 0.5); puff(0.16, 0.2, 600, 0.5); },
+  // FUF: a riser, then a trailer-grade BWAAAM with a sub drop, a heroic chord and a crash.
+  fuf() {
+    tone(110, 0, 0.75, { to: 880, type: "sawtooth", vol: 0.07, lp: 600, lpTo: 6000, att: 0.5 });
+    puff(0, 0.75, 5000, 0.12, "highpass");
+    const t = 0.75;
+    puff(t, 0.35, 220, 0.9);                                            // the thump
+    tone(110, t, 2.6, { to: 27, vol: 0.7 });                            // sub drop
+    [55, 55.4, 82.4, 82.9, 110, 110.6, 164.8, 220.4].forEach(f => tone(f, t, 2.6, { type: "sawtooth", vol: 0.1, lp: 1800, lpTo: 300 }));
+    [220, 330, 440, 660, 880].forEach((f, i) => tone(f, t + 0.04, 2.2, { type: "triangle", vol: 0.06, att: 0.08 }));
+    puff(t, 1.8, 7000, 0.3, "highpass");                                // crash
+    [0.55, 0.8].forEach(d => { tone(82, t + d, 0.4, { to: 55, vol: 0.45 }); puff(t + d, 0.15, 300, 0.5); });  // war drums
+    [55, 82.4, 110, 164.8].forEach(f => tone(f, t + 1.05, 2.2, { type: "sawtooth", vol: 0.1, lp: 2400, lpTo: 250 }));
+    tone(73, t + 1.05, 2.2, { to: 24, vol: 0.6 });
+    puff(t + 1.05, 2.0, 6000, 0.25, "highpass");
+  },
+  tada()    { [523, 659, 784].forEach((f, i) => tone(f, i * 0.11, 0.12, { type: "triangle", vol: 0.14 })); [523, 659, 784, 1047].forEach(f => tone(f, 0.34, 0.9, { type: "triangle", vol: 0.1 })); },
+  trombone(){ [[392, 370, 0, 0.42], [349, 330, 0.42, 0.42], [311, 294, 0.84, 0.42], [277, 175, 1.26, 1.1]].forEach(n => tone(n[0], n[2], n[3], { to: n[1], type: "sawtooth", vol: 0.13, lp: 1100 })); },
+  rimshot() { [0, 0.17].forEach(d => { tone(130, d, 0.13, { to: 50, vol: 0.5 }); puff(d, 0.07, 2500, 0.4); }); puff(0.4, 1.0, 8000, 0.35, "highpass"); tone(180, 0.4, 0.1, { vol: 0.3 }); },
+  laser()   { tone(2200, 0, 0.32, { to: 110, type: "sawtooth", vol: 0.12 }); tone(2600, 0.05, 0.3, { to: 140, type: "square", vol: 0.05 }); },
+  boing()   { tone(150, 0, 0.07, { to: 640, vol: 0.25 }); tone(640, 0.07, 0.6, { to: 190, vol: 0.22 }); tone(320, 0.07, 0.6, { to: 95, vol: 0.12 }); },
+  coin()    { tone(988, 0, 0.08, { type: "square", vol: 0.08 }); tone(1319, 0.08, 0.45, { type: "square", vol: 0.08 }); },
+  siren()   { for (let i = 0; i < 3; i++) { tone(620, i * 0.6, 0.3, { to: 1240, type: "sawtooth", vol: 0.08, lp: 2500 }); tone(1240, i * 0.6 + 0.3, 0.3, { to: 620, type: "sawtooth", vol: 0.08, lp: 2500 }); } },
+  applause(){ for (let i = 0; i < 70; i++) puff(Math.random() * 2.0, 0.04 + Math.random() * 0.05, 1800 + Math.random() * 3500, 0.12 + Math.random() * 0.16, "bandpass"); },
+  crickets(){ for (let k = 0; k < 4; k++) for (let j = 0; j < 6; j++) tone(4300, k * 0.55 + j * 0.045, 0.028, { vol: 0.06 }); },
+  boom()    { tone(95, 0, 1.4, { to: 26, vol: 0.8 }); puff(0, 0.6, 260, 0.7); puff(0, 1.2, 90, 0.5); },
+  buzzer()  { tone(110, 0, 0.7, { type: "sawtooth", vol: 0.16 }); tone(116.5, 0, 0.7, { type: "square", vol: 0.08 }); },
+  levelup() { [523, 659, 784, 1047, 1319].forEach((f, i) => tone(f, i * 0.085, i === 4 ? 0.5 : 0.1, { type: "square", vol: 0.07 })); },
+  doorbell(){ tone(659, 0, 0.7, { vol: 0.2 }); tone(1318, 0, 0.4, { vol: 0.05 }); tone(523, 0.45, 1.0, { vol: 0.2 }); tone(1046, 0.45, 0.5, { vol: 0.05 }); },
+  ufo()     { for (let i = 0; i < 8; i++) tone(500 + (i % 2) * 400, i * 0.11, 0.11, { to: 900 - (i % 2) * 400, vol: 0.1 }); tone(300, 0.9, 0.7, { to: 2400, vol: 0.1 }); },
   msg()     { tone(880, 0, 0.08, { vol: 0.1 }); tone(1320, 0.08, 0.1, { vol: 0.1 }); },
   join()    { tone(523, 0, 0.12, { vol: 0.12 }); tone(784, 0.12, 0.2, { vol: 0.12 }); },
   leave()   { tone(784, 0, 0.12, { vol: 0.12 }); tone(392, 0.12, 0.22, { vol: 0.12 }); }
 };
-const BOARD = ["bell", "whistle", "horn", "fuf"], REACTS = ["👍", "😂", "🔥", "💀"];
+const SOUNDS = [["fuf", "FUF"], ["bell", "🔔 Bell"], ["whistle", "Whistle"], ["horn", "📯 Horn"], ["tada", "🎉 Ta-da"], ["trombone", "Sad trombone"],
+  ["rimshot", "🥁 Ba-dum-tss"], ["applause", "👏 Applause"], ["crickets", "🦗 Crickets"], ["boom", "💥 Boom"], ["buzzer", "❌ Buzzer"], ["levelup", "⭐ Level up"],
+  ["coin", "🪙 Coin"], ["laser", "Laser"], ["boing", "Boing"], ["siren", "🚨 Siren"], ["doorbell", "Doorbell"], ["ufo", "🛸 UFO"]];
+const BOARD = SOUNDS.map(s => s[0]), REACTS = ["👍", "😂", "🔥", "💀"];
 function play(name) {
   if (!sfxOn || !SFX[name]) return;
   try { SFX[name](); } catch (e) {}
@@ -1248,6 +1357,134 @@ document.addEventListener("visibilitychange", () => {
   unread = 0; document.title = BASE_TITLE;
   markSeen(); renderNav();
 });
+
+/* =====================================================================
+   Soundboard: built-in sounds, your own recorded voice clips, and a robot
+   voice. All of it plays on everyone's computer in the lobby.
+   ===================================================================== */
+SOUNDS.forEach(s => $("sbGrid").appendChild(el("button", { type: "button", class: s[0] === "fuf" ? "epic" : "", text: s[1], "data-sfx": s[0] })));
+$("sfxVol").value = String(sfxVol);
+$("sfxVol").addEventListener("input", () => {
+  sfxVol = +$("sfxVol").value;
+  if (sfxBus) sfxBus.gain.value = sfxVol;
+  try { localStorage.setItem("fc_sfxVol", String(sfxVol)); } catch (e) {}
+});
+
+/* --- voice clips: 8 slots, saved on this PC --- */
+const CLIP_SLOTS = 8, CLIP_MAX_MS = 10000, CLIP_MAX_CHARS = 600000;
+let clips = [];
+try { const c = JSON.parse(localStorage.getItem("fc_clips") || "[]"); if (Array.isArray(c)) clips = c; } catch (e) {}
+const okClip = d => typeof d === "string" && d.length < CLIP_MAX_CHARS && /^data:audio\/(webm|ogg|mp4|mpeg|wav)[;,]/.test(d);
+for (let i = 0; i < CLIP_SLOTS; i++) { const c = clips[i]; clips[i] = { name: str(c && c.name, 24), data: c && okClip(c.data) ? c.data : "" }; }
+clips.length = CLIP_SLOTS;
+function saveClips() {
+  try { localStorage.setItem("fc_clips", JSON.stringify(clips)); return true; }
+  catch (e) { sys("Couldn't save that clip: this PC's storage for Fufcord is full."); return false; }
+}
+function playData(data) {              // play a recorded clip out loud here
+  if (!sfxOn || !okClip(data)) return;
+  try { const a = new Audio(data); a.volume = Math.min(1, sfxVol + 0.2); if (curSink && a.setSinkId) a.setSinkId(curSink).catch(() => {}); a.play().catch(() => {}); } catch (e) {}
+}
+function playClip(i) {
+  const c = clips[i];
+  if (!c || !c.data) { if (curView === "sb") sys("Clip " + (i + 1) + " is empty. Hit Record on it first."); return; }
+  playData(c.data);
+  broadcast({ t: "clip", data: c.data });
+}
+let rec = null;                        // { i, mr, timer }
+function stopRec() { if (rec) { clearTimeout(rec.timer); try { rec.mr.stop(); } catch (e) {} } }
+function recordClip(i) {
+  if (rec) { const same = rec.i === i; stopRec(); if (same) return; }
+  if (!micStream) { sys("No mic to record from."); return; }
+  if (typeof MediaRecorder === "undefined") { sys("This browser can't record clips."); return; }
+  const src = micStream.clone();       // a private copy, so you can record even while muted
+  src.getAudioTracks().forEach(t => t.enabled = true);
+  const mime = ["audio/webm;codecs=opus", "audio/webm", "audio/ogg;codecs=opus", "audio/mp4"].find(m => MediaRecorder.isTypeSupported(m)) || "";
+  let mr;
+  try { mr = new MediaRecorder(src, mime ? { mimeType: mime, audioBitsPerSecond: 40000 } : undefined); }
+  catch (e) { src.getTracks().forEach(t => t.stop()); sys("Couldn't start recording: " + e.message); return; }
+  const parts = [];
+  mr.ondataavailable = ev => { if (ev.data && ev.data.size) parts.push(ev.data); };
+  mr.onstop = () => {
+    src.getTracks().forEach(t => t.stop());
+    rec = null;
+    const blob = new Blob(parts, { type: (mr.mimeType || mime || "audio/webm").split(";")[0] });
+    const fr = new FileReader();
+    fr.onload = () => {
+      if (!okClip(fr.result)) { sys("That recording didn't come out. Try again."); renderClips(); return; }
+      const old = clips[i].data;
+      clips[i].data = fr.result;
+      if (!clips[i].name) clips[i].name = "Clip " + (i + 1);
+      if (!saveClips()) clips[i].data = old;
+      renderClips();
+    };
+    fr.readAsDataURL(blob);
+  };
+  rec = { i, mr, timer: setTimeout(stopRec, CLIP_MAX_MS) };
+  mr.start();
+  renderClips();
+}
+function renderClips() {
+  const box = $("clipList");
+  box.textContent = "";
+  clips.forEach((c, i) => {
+    const recording = rec && rec.i === i;
+    const name = el("input", { value: c.name, maxLength: 24, placeholder: "Clip " + (i + 1), "aria-label": "Name of clip " + (i + 1),
+      onchange: () => { c.name = name.value.trim(); saveClips(); } });
+    box.appendChild(el("div", { class: "clip" },
+      el("kbd", { text: (window.fufDesktop && window.fufDesktop.onClipHotkey ? "Ctrl+Alt+" : "Alt+") + (i + 1) }),
+      name,
+      el("button", { type: "button", class: recording ? "warn" : "", text: recording ? "Stop" : "Record", onclick: () => recordClip(i) }),
+      el("button", { type: "button", class: c.data ? "on" : "", text: "Play", disabled: !c.data, onclick: () => playClip(i) }),
+      el("button", { type: "button", text: "✕", title: "Erase this clip", "aria-label": "Erase clip " + (i + 1), disabled: !c.data,
+        onclick: () => { c.data = ""; saveClips(); renderClips(); } })));
+  });
+}
+renderClips();
+document.addEventListener("keydown", ev => {      // Alt+1..8 plays a clip while Fufcord is in front
+  if (!ev.altKey || ev.ctrlKey || ev.metaKey || ev.shiftKey || $("app").hidden) return;
+  const m = /^Digit([1-8])$/.exec(ev.code || "");
+  if (!m) return;
+  ev.preventDefault();
+  playClip(+m[1] - 1);
+});
+
+/* --- text to speech: the words are sent to everyone and each computer says them --- */
+const canTalk = "speechSynthesis" in window && typeof SpeechSynthesisUtterance !== "undefined";
+function loadVoices() {
+  if (!canTalk) return;
+  const sel = $("ttsVoice"), want = (() => { try { return localStorage.getItem("fc_voice") || ""; } catch (e) { return ""; } })();
+  const vs = speechSynthesis.getVoices();
+  sel.textContent = "";
+  sel.appendChild(el("option", { value: "", text: "Default voice" }));
+  vs.forEach(v => sel.appendChild(el("option", { value: v.name, text: v.name })));
+  if (vs.some(v => v.name === want)) sel.value = want;
+}
+function say(text, voice, pitch) {
+  if (!canTalk || !sfxOn) return;
+  try {
+    const u = new SpeechSynthesisUtterance(String(text).slice(0, 300));
+    const v = voice && speechSynthesis.getVoices().find(x => x.name === voice);
+    if (v) u.voice = v;
+    u.pitch = num(pitch, 0.1, 2) || 1;
+    u.volume = Math.min(1, sfxVol + 0.2);
+    speechSynthesis.speak(u);
+  } catch (e) {}
+}
+function sendTts(text) {
+  text = String(text || "").trim().slice(0, 300);
+  if (!text) return;
+  if (!canTalk) sys("This browser has no text-to-speech voice, but the others will still hear it.");
+  const voice = $("ttsVoice").value, pitch = +$("ttsPitch").value;
+  say(text, voice, pitch);
+  broadcast({ t: "tts", text, voice, pitch });
+  put({ id: uid(), type: "msg", ch: curCh, who: myName, text: "🔊 " + text, ts: Date.now() });
+}
+if (canTalk) { loadVoices(); try { speechSynthesis.addEventListener("voiceschanged", loadVoices); } catch (e) {} }
+else { $("ttsVoice").hidden = true; }
+$("ttsVoice").addEventListener("change", () => { try { localStorage.setItem("fc_voice", $("ttsVoice").value); } catch (e) {} });
+$("ttsBtn").addEventListener("click", () => { sendTts($("ttsText").value); $("ttsText").value = ""; $("ttsText").focus(); });
+$("ttsText").addEventListener("keydown", ev => { if (ev.key === "Enter") { ev.preventDefault(); $("ttsBtn").click(); } });
 
 /* =====================================================================
    Connection
@@ -1525,6 +1762,8 @@ function onData(l, d) {
     if (BOARD.includes(d.name) && Date.now() - lastSfx > 250) { lastSfx = Date.now(); play(d.name); }
   }
   else if (d.t === "react") { if (REACTS.includes(d.emoji)) floatUp(d.emoji); }
+  else if (d.t === "clip") { if (Date.now() - lastSfx > 250) { lastSfx = Date.now(); playData(d.data); } }
+  else if (d.t === "tts") { if (typeof d.text === "string") say(d.text, str(d.voice, 80), d.pitch); }
   else if (d.t === "screen-stop") removeShare(l.seat);
   else if (d.t === "bye") linkLeft(l, false);
 }
@@ -1628,15 +1867,27 @@ async function toggleShare() {
   });
   const cancelled = e => e && (e.name === "AbortError" || e.name === "NotAllowedError");
   const why = e => (e && (e.name + ": " + e.message)) || "unknown error";
+  const snd = $("shareSnd").value || "sys";
   let s;
-  try { s = await grab(true); }
-  catch (e) {
-    if (cancelled(e)) return;
-    // Capturing computer sound fails on some setups (USB audio interfaces are a known one),
-    // and that kills the whole share. Try again with the picture only.
-    sys("Couldn't capture computer sound (" + why(e) + "). Sharing the picture only.");
+  if (snd === "sys") {
+    try { s = await grab(true); }
+    catch (e) {
+      if (cancelled(e)) return;
+      // Capturing computer sound fails with some audio drivers (USB interfaces and headsets are a known case),
+      // and that kills the whole share. Try again with the picture only.
+      sys("Couldn't capture computer sound (" + why(e) + "). Sharing the picture only. To send audio anyway, set \"Share sound\" in the bottom bar to an input that carries your PC audio (your interface's Loopback input, Stereo Mix, or a virtual cable).");
+      try { s = await grab(false); }
+      catch (e2) { if (!cancelled(e2)) sys("Screen share failed: " + why(e2)); return; }
+    }
+  } else {
     try { s = await grab(false); }
-    catch (e2) { if (!cancelled(e2)) sys("Screen share failed: " + why(e2)); return; }
+    catch (e) { if (!cancelled(e)) sys("Screen share failed: " + why(e)); return; }
+    if (snd.startsWith("in:")) {
+      try {
+        const a = await navigator.mediaDevices.getUserMedia({ audio: { deviceId: { exact: snd.slice(3) }, echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 2 } });
+        a.getAudioTracks().forEach(t => s.addTrack(t));
+      } catch (e) { sys("Couldn't open that sound input (" + why(e) + "). Sharing the picture only."); }
+    }
   }
   screenStream = s;
   const vt = s.getVideoTracks()[0];
@@ -1730,8 +1981,8 @@ setInterval(async () => {
 /* =====================================================================
    Controls
    ===================================================================== */
-$("fun").addEventListener("click", ev => {
-  const b = ev.target.closest("button");
+document.addEventListener("click", ev => {
+  const b = ev.target.closest && ev.target.closest("button[data-sfx], button[data-react]");
   if (!b) return;
   if (b.dataset.sfx) { play(b.dataset.sfx); broadcast({ t: "sfx", name: b.dataset.sfx }); }
   if (b.dataset.react) { floatUp(b.dataset.react); broadcast({ t: "react", emoji: b.dataset.react }); }
@@ -1813,6 +2064,10 @@ $("spkSel").addEventListener("change", () => {
   try { localStorage.setItem("fc_spk", id); } catch (e) {}
   applySink(id);
 });
+$("shareSnd").addEventListener("change", () => {
+  try { localStorage.setItem("fc_shareSnd", $("shareSnd").value); } catch (e) {}
+  if (screenStream) sys("Sound source changed. Stop and restart your share to use it.");
+});
 $("modeSel").addEventListener("change", applyTuning);
 $("rateSel").addEventListener("change", applyTuning);
 $("codecSel").addEventListener("change", () => { if (screenStream) startScreenCall(); });
@@ -1870,6 +2125,13 @@ if (window.fufDesktop) {
   $("pinBtn").addEventListener("click", togglePin);
   $("theaterPin").addEventListener("click", togglePin);
   window.fufDesktop.onMuteHotkey(() => toggleMute());
+  if (window.fufDesktop.onClipHotkey) {
+    window.fufDesktop.onClipHotkey(n => { if (!$("app").hidden && n >= 1 && n <= 8) playClip(n - 1); });
+    $("clipHint").textContent = "Record up to 10 seconds per slot. Ctrl+Alt+1 to Ctrl+Alt+8 plays a slot from any app, even mid-game. Alt+1 to Alt+8 also works while Fufcord is in front.";
+    renderClips();
+  } else {
+    $("clipHint").textContent += " This Windows app is an older build: grab the newest one to get hotkeys that work from any app.";
+  }
   window.fufDesktop.info().then(i => {
     if (!i) return;
     $("ver").textContent += " · app " + i.version;

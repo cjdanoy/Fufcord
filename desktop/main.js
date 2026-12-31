@@ -69,6 +69,10 @@ function start() {
 
   createWindow();
   try { globalShortcut.register(MUTE_KEY, () => { if (win) win.webContents.send('fuf:muteHotkey'); }); } catch (e) {}
+  // Ctrl+Alt+1..8 fire your recorded voice clips from any app.
+  for (let n = 1; n <= 8; n++) {
+    try { globalShortcut.register('CommandOrControl+Alt+' + n, () => { if (win) win.webContents.send('fuf:clipHotkey', n); }); } catch (e) {}
+  }
 }
 
 function createWindow() {
