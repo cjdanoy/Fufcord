@@ -1,0 +1,49 @@
+name: Test sound capture helper
+
+on:
+  push:
+    branches: [main]
+    paths: ["desktop/native/**", ".github/workflows/audio-test.yml"]
+  workflow_dispatch:
+
+jobs:
+  capture:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: desktop
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the sound helper
+        shell: cmd
+        run: |
+          for /f "usebackq tokens=*" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath`) do set "VSDIR=%%i"
+          call "%VSDIR%\VC\Auxiliary\Build\vcvars64.bat" || exit /b 1
+          cl /nologo /O2 /MT /EHsc /W3 /DUNICODE /D_UNICODE native\fufaudio.cpp /Fe:native\fufaudio.exe /Fo:native\ /link ole32.lib mmdevapi.lib || exit /b 1
+      - name: Give this machine a sound card (virtual)
+        shell: pwsh
+        run: |
+          Set-Service Audiosrv -StartupType Manual -ErrorAction SilentlyContinue
+          Start-Service AudioEndpointBuilder -ErrorAction SilentlyContinue
+          Start-Service Audiosrv -ErrorAction SilentlyContinue
+          Get-Service Audiosrv, AudioEndpointBuilder | Format-Table Name, Status
+          $before = (Get-CimInstance Win32_SoundDevice | Measure-Object).Count
+          "sound devices before: $before"
+          try {
+            Invoke-WebRequest "https://download.vb-audio.com/Download_CABLE/VBCABLE_Driver_Pack45.zip" -OutFile vb.zip
+            Expand-Archive vb.zip -DestinationPath vb -Force
+            # trust the driver's publisher so the install is silent
+            $cat = Get-ChildItem vb -Filter *.cat | Select-Object -First 1
+            if ($cat) {
+              $cert = (Get-AuthenticodeSignature $cat.FullName).SignerCertificate
+              if ($cert) { $store = New-Object System.Security.Cryptography.X509Certificates.X509Store("TrustedPublisher","LocalMachine"); $store.Open("ReadWrite"); $store.Add($cert); $store.Close() }
+            }
+            Start-Process -FilePath "vb\VBCABLE_Setup_x64.exe" -ArgumentList "-i","-h" -Wait
+            Start-Sleep -Seconds 8
+          } catch { "virtual sound card install failed: $_" }
+          Restart-Service Audiosrv -Force -ErrorAction SilentlyContinue
+          Start-Sleep -Seconds 3
+          Get-CimInstance Win32_SoundDevice | Format-Table Name, Status
+      - name: Capture test
+        shell: pwsh
+        run: python native\selftest.py
