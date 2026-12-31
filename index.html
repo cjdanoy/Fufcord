@@ -250,6 +250,39 @@
     footer { grid-row: 4; }
     #board { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   }
+  /* phones: one column, sidebar becomes a slide-in drawer, bars scroll sideways */
+  #menuBtn { display: none; font-size: 16px; }
+  #navShade { display: none; position: fixed; inset: 0; z-index: 19; background: rgba(27, 23, 48, .5); }
+  @media (max-width: 700px) {
+    #app { --navw: 0px; --chath: 42vh; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) var(--chath) auto; }
+    #app.hideChat { --chath: 0px; }
+    nav { position: fixed; z-index: 20; top: 0; bottom: 0; left: 0; width: min(82vw, 300px); display: none; border-right: 2px solid var(--line); box-shadow: 8px 0 0 var(--shadow); }
+    #app.navOpen nav { display: block; }
+    #app.navOpen #navShade { display: block; }
+    #app.theater nav, #app.theater #navShade { display: none; }
+    main { grid-column: 1; }
+    aside { grid-column: 1; grid-row: 3; }
+    header, footer { flex-wrap: nowrap; overflow-x: auto; gap: 8px; padding: 8px 10px; scrollbar-width: none; }
+    header::-webkit-scrollbar, footer::-webkit-scrollbar { display: none; }
+    header > *, header .right > *, footer > * { flex: none; }
+    header .right { margin-left: 4px; }
+    footer .spacer { display: none; }
+    footer { grid-row: 4; }
+    #menuBtn { display: inline-block; }
+    #navTog { display: none; }
+    .navItem { padding: 10px 8px; }
+    .navItem .edit { visibility: visible; }
+    #board { grid-template-columns: repeat(4, 78vw); overflow-x: auto; }
+    #calGrid { margin: 8px; }
+    .day { min-height: 62px; padding: 2px 3px; }
+    .ev { font-size: 10px; padding: 0 3px; }
+    #localWrap { width: 120px; }
+    #empty .caption { left: 10px; top: 10px; max-width: 70%; }
+    #clipList { grid-template-columns: 1fr; }
+    #chatIn { height: 52px; font-size: 16px; }
+    button, select { padding: 9px 12px; }
+    button.small { padding: 6px 10px; }
+  }
   @media (prefers-reduced-motion: reduce) { button, .float { transition: none; animation-duration: .01s; } }
 </style>
 </head>
@@ -323,6 +356,7 @@
     <button class="on" type="submit">Join</button>
     <button class="installBtn" type="button" hidden>Install as desktop app</button>
     <a class="dl dlBtn" href="https://github.com/cjdanoy/Fufcord/releases/latest/download/Fufcord-Setup.exe" title="Starts downloading Fufcord-Setup.exe straight away">⬇ Download the Windows app (.exe)</a>
+    <a class="dl dlBtn" href="https://github.com/cjdanoy/Fufcord/releases/download/android/Fufcord.apk" title="Starts downloading Fufcord.apk">⬇ Download the Android app (.apk)</a>
     <div class="verline" id="joinVer"></div>
     <small>Everyone uses the same room code. It's the lock on your calls and the name of your shared workspace, so make it weird and keep using the same one.</small>
   </form>
@@ -330,6 +364,7 @@
 
 <div id="app" hidden>
   <header>
+    <button id="menuBtn" class="small" type="button" aria-label="Open the menu">☰</button>
     <b>fuf<span>cord</span></b>
     <span id="roomLabel"></span>
     <span id="status">Starting…</span>
@@ -339,6 +374,7 @@
     <button id="diagBtn" class="small" type="button" title="Who is connected, and how">Who's here?</button>
     <span class="right">
       <a class="dl" href="https://github.com/cjdanoy/Fufcord/releases/latest/download/Fufcord-Setup.exe" title="Starts downloading Fufcord-Setup.exe straight away">⬇ Windows app</a>
+      <button id="apkUpd" class="small on" type="button" hidden title="Downloads the newest Fufcord.apk. Open it and tap Install.">New Android app · download</button>
       <button id="appUpd" class="small on" type="button" hidden title="Downloads the newest Fufcord-Setup.exe. Close Fufcord, then run it.">New Windows app · download</button>
       <button id="updBtn" class="small on" type="button" hidden title="A newer Fufcord is out. This reloads the app, which drops the call for a few seconds.">Update ready · reload</button>
       <button id="themeTog" class="small" type="button">Night</button>
@@ -349,6 +385,7 @@
     </span>
   </header>
 
+  <div id="navShade"></div>
   <nav aria-label="Workspace">
     <h4>Lobbies</h4>
     <div id="lobbyNav"></div>
@@ -482,6 +519,7 @@
 
   <footer>
     <button id="muteBtn">Mute mic</button>
+    <button id="spkBtn" class="on" type="button" hidden title="Switch between the loudspeaker and the earpiece">Speaker on</button>
     <label>Mic <select id="micSel" aria-label="Microphone"></select></label>
     <span id="meter" title="Your mic level" role="img" aria-label="Mic level"><span id="meterBar"></span></span>
     <button id="shareBtn" class="on">Share screen</button>
@@ -529,7 +567,8 @@
 "use strict";
 const $ = id => document.getElementById(id);
 const PREFIX = "fufcord-v1-";
-const VERSION = "2.6.1";
+const VERSION = "2.7.0";
+const APK_DOWNLOAD = "https://github.com/cjdanoy/Fufcord/releases/download/android/Fufcord.apk";
 const APP_DOWNLOAD = "https://github.com/cjdanoy/Fufcord/releases/latest/download/Fufcord-Setup.exe";   // keep in step with version.json
 
 /* tiny DOM builder: el("div", {class:"x", text:"hi", onclick:fn}, child, "text") */
@@ -1047,6 +1086,7 @@ function leaveLobby(nextCode) {        // hang up cleanly, then go to the join s
   leaving = true;
   try { if (dbKey) localStorage.setItem(dbKey, JSON.stringify(db)); } catch (e) {}
   broadcast({ t: "bye" });
+  android("setInCall", false);
   [micStream, screenStream].forEach(s => { if (s) s.getTracks().forEach(t => t.stop()); });
   try { if (nextCode) sessionStorage.setItem("fc_autojoin", nextCode); else sessionStorage.setItem("fc_left", "1"); } catch (e) {}
   setTimeout(() => { try { if (peer) peer.destroy(); } catch (e) {} location.reload(); }, 150);   // tiny pause so "bye" gets out
@@ -1086,6 +1126,7 @@ $("joinForm").addEventListener("submit", async ev => {
   renderAll();
   await getMic();
   startPeer();
+  android("setInCall", true);
 });
 
 document.querySelectorAll("nav .navItem[data-view]").forEach(b => b.addEventListener("click", () => setView(b.dataset.view)));
@@ -2040,7 +2081,13 @@ try {
   if (localStorage.getItem("fc_hideChat") === "1") $("app").classList.add("hideChat");
 } catch (e) {}
 paintPanels();
-$("navTog").addEventListener("click", () => togglePanel("hideNav", "fc_hideNav"));
+const isPhone = () => window.matchMedia("(max-width: 700px)").matches;
+$("navTog").addEventListener("click", () => { if (isPhone()) $("app").classList.toggle("navOpen"); else togglePanel("hideNav", "fc_hideNav"); });
+$("menuBtn").addEventListener("click", () => $("app").classList.toggle("navOpen"));
+$("navShade").addEventListener("click", () => $("app").classList.remove("navOpen"));
+document.querySelector("nav").addEventListener("click", ev => {   // on a phone, picking something closes the drawer
+  if (isPhone() && ev.target.closest(".navItem") && !ev.target.closest(".edit")) $("app").classList.remove("navOpen");
+});
 $("chatTog").addEventListener("click", () => togglePanel("hideChat", "fc_hideChat"));
 function setTheater(on) {
   if (on) setView("screen");
@@ -2097,6 +2144,7 @@ async function checkUpdate() {
     if (!r.ok) return;
     const j = await r.json();
     if (j && typeof j.app === "string") { latestShell = j.app; paintShellUpdate(); }
+    if (j && typeof j.apk === "string") { latestApk = j.apk; paintApkUpdate(); }
     if (!j || typeof j.v !== "string" || cmpVer(j.v, VERSION) <= 0) return;
     offerUpdate(j.v);
     // Not in a lobby yet? Nothing to interrupt, so just take the update (once per version, in case GitHub is slow to serve it).
@@ -2108,6 +2156,37 @@ async function checkUpdate() {
 checkUpdate();
 setInterval(checkUpdate, 5 * 60 * 1000);
 $("updBtn").addEventListener("click", () => { location.href = "./?v=" + encodeURIComponent($("updBtn").dataset.v || String(Date.now())); });
+
+/* things that only exist inside the Android app (the app exposes a small FufAndroid object) */
+function android(method, arg) {
+  try { if (window.FufAndroid && typeof window.FufAndroid[method] === "function") return window.FufAndroid[method](arg); } catch (e) {}
+  return undefined;
+}
+let latestApk = "", myApk = "", speakerOn = true;
+function paintApkUpdate() { $("apkUpd").hidden = !(myApk && latestApk && cmpVer(latestApk, myApk) > 0); }
+$("apkUpd").addEventListener("click", () => {
+  window.open(APK_DOWNLOAD, "_blank");
+  sys("Downloading the new Android app. Open Fufcord.apk when it finishes and tap Install.");
+});
+if (window.FufAndroid) {
+  document.querySelectorAll("a.dl").forEach(a => a.hidden = true);
+  myApk = String(android("version") || "");
+  if (myApk) { $("ver").textContent += " · android " + myApk; $("joinVer").textContent += " · Android app " + myApk; }
+  $("spkBtn").hidden = false;
+  $("spkBtn").addEventListener("click", () => {
+    speakerOn = !speakerOn;
+    android("setSpeaker", speakerOn);
+    $("spkBtn").textContent = speakerOn ? "Speaker on" : "Earpiece";
+    $("spkBtn").className = speakerOn ? "on" : "";
+  });
+  window.addEventListener("pagehide", () => android("setInCall", false));
+}
+/* phones and tablets can watch a screen share but can't send one, so hide the controls for it */
+if (!(navigator.mediaDevices && navigator.mediaDevices.getDisplayMedia)) {
+  $("shareBtn").hidden = true;
+  ["shareSnd", "modeSel", "rateSel", "codecSel"].forEach(id => { const l = $(id).closest("label"); if (l) l.hidden = true; });
+  document.querySelector("#empty .caption").lastChild.textContent = "When someone shares their screen it shows up here. Pinch to zoom, drag to move around.";
+}
 
 /* day / night */
 function paintTheme() { $("themeTog").textContent = document.documentElement.classList.contains("night") ? "Day" : "Night"; }
@@ -2205,14 +2284,35 @@ $("stage").addEventListener("wheel", ev => {
   const r = $("stage").getBoundingClientRect();
   zoomAt(zm.z * Math.pow(1.0018, -ev.deltaY), ev.clientX - r.left, ev.clientY - r.top);
 }, { passive: false });
-$("remoteVideo").addEventListener("pointerdown", ev => {
-  if (zm.z <= 1.001 || ev.button !== 0) return;
-  const v = $("remoteVideo"), sx = ev.clientX, sy = ev.clientY, ox = zm.x, oy = zm.y;
-  v.setPointerCapture(ev.pointerId); v.classList.add("dragging");
-  const move = e => { zm.x = ox + e.clientX - sx; zm.y = oy + e.clientY - sy; applyZoom(); };
-  const up = () => { v.classList.remove("dragging"); v.removeEventListener("pointermove", move); v.removeEventListener("pointerup", up); v.removeEventListener("pointercancel", up); };
-  v.addEventListener("pointermove", move); v.addEventListener("pointerup", up); v.addEventListener("pointercancel", up);
+const rv = $("remoteVideo"), fingers = new Map();
+let pinch = null, drag = null;
+rv.style.touchAction = "none";
+rv.addEventListener("pointerdown", ev => {
+  if (ev.pointerType === "mouse" && ev.button !== 0) return;
+  fingers.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
+  try { rv.setPointerCapture(ev.pointerId); } catch (e) {}
+  if (fingers.size === 2) {
+    const p = Array.from(fingers.values());
+    pinch = { d: Math.hypot(p[0].x - p[1].x, p[0].y - p[1].y) || 1, z: zm.z }; drag = null;
+  } else if (fingers.size === 1 && zm.z > 1.001) {
+    drag = { sx: ev.clientX, sy: ev.clientY, ox: zm.x, oy: zm.y }; rv.classList.add("dragging");
+  }
 });
+rv.addEventListener("pointermove", ev => {
+  if (!fingers.has(ev.pointerId)) return;
+  fingers.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
+  if (pinch && fingers.size === 2) {             // two fingers: pinch to zoom around the midpoint
+    const p = Array.from(fingers.values()), r = $("stage").getBoundingClientRect();
+    zoomAt(pinch.z * Math.hypot(p[0].x - p[1].x, p[0].y - p[1].y) / pinch.d, (p[0].x + p[1].x) / 2 - r.left, (p[0].y + p[1].y) / 2 - r.top);
+  } else if (drag) { zm.x = drag.ox + ev.clientX - drag.sx; zm.y = drag.oy + ev.clientY - drag.sy; applyZoom(); }
+});
+function liftFinger(ev) {
+  fingers.delete(ev.pointerId);
+  pinch = null; drag = null; rv.classList.remove("dragging");
+  if (fingers.size === 1 && zm.z > 1.001) { const p = fingers.values().next().value; drag = { sx: p.x, sy: p.y, ox: zm.x, oy: zm.y }; }
+}
+rv.addEventListener("pointerup", liftFinger);
+rv.addEventListener("pointercancel", liftFinger);
 $("zoomIn").addEventListener("click", () => zoomStep(1.25));
 $("zoomOut").addEventListener("click", () => zoomStep(1 / 1.25));
 $("zoomPct").addEventListener("click", resetZoom);
