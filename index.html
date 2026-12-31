@@ -308,7 +308,7 @@
       <button id="navTog" class="small" type="button" aria-pressed="true">Tabs</button>
       <button id="chatTog" class="small" type="button" aria-pressed="true">Chat</button>
       <button class="installBtn small" type="button" hidden>Install app</button>
-      <span id="ver">v2.2.0</span>
+      <span id="ver">v2.2.1</span>
     </span>
   </header>
 
@@ -1282,13 +1282,22 @@ function hideRemoteScreen() {
 function modeFps() { return $("modeSel").value === "code" ? 30 : 60; }
 async function toggleShare() {
   if (screenStream) { stopShare(); return; }
+  const grab = withSound => navigator.mediaDevices.getDisplayMedia({
+    video: { frameRate: { ideal: modeFps(), max: 60 } },
+    audio: withSound ? { echoCancellation: false, noiseSuppression: false, autoGainControl: false } : false
+  });
+  const cancelled = e => e && (e.name === "AbortError" || e.name === "NotAllowedError");
+  const why = e => (e && (e.name + ": " + e.message)) || "unknown error";
   let s;
-  try {
-    s = await navigator.mediaDevices.getDisplayMedia({
-      video: { frameRate: { ideal: modeFps(), max: 60 } },
-      audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false }
-    });
-  } catch (e) { return; }
+  try { s = await grab(true); }
+  catch (e) {
+    if (cancelled(e)) return;
+    // Capturing computer sound fails on some setups (USB audio interfaces are a known one),
+    // and that kills the whole share. Try again with the picture only.
+    sys("Couldn't capture computer sound (" + why(e) + "). Sharing the picture only.");
+    try { s = await grab(false); }
+    catch (e2) { if (!cancelled(e2)) sys("Screen share failed: " + why(e2)); return; }
+  }
   screenStream = s;
   const vt = s.getVideoTracks()[0];
   if (vt) {

@@ -15,6 +15,8 @@ let win = null;
 let picker = null;
 let pickerSources = [];
 let pickerResolve = null;
+let wantSound = false;      // remembered "share computer sound" choice; off by default
+let lastPick = null;        // { source, at } so a quick picture-only retry doesn't reopen the picker
 
 const isOurs = url => typeof url === 'string' && url.startsWith(APP_URL);
 const isLocal = url => typeof url === 'string' && url.startsWith('file:');
@@ -49,8 +51,16 @@ function start() {
   // Electron has no built-in "choose what to share" dialog, so we show our own.
   ses.setDisplayMediaRequestHandler((request, callback) => {
     if (!request.frame || !isOurs(request.frame.url)) { callback(null); return; }
+    // If sound capture just failed, the page immediately asks again without sound:
+    // hand back the same thing they picked instead of showing the picker twice.
+    if (!request.audioRequested && lastPick && Date.now() - lastPick.at < 15000) {
+      const again = lastPick.source; lastPick = null;
+      try { callback({ video: again }); } catch (e) {}
+      return;
+    }
     pickSource().then(choice => {
       if (!choice) { callback(null); return; }
+      lastPick = { source: choice.source, at: Date.now() };
       const streams = { video: choice.source };
       if (choice.audio && request.audioRequested && process.platform === 'win32') streams.audio = 'loopback';
       try { callback(streams); } catch (e) { /* page went away while picking */ }
@@ -93,7 +103,7 @@ function createWindow() {
   // F5 = reload, Ctrl+Shift+I = dev tools (handy when something's busted).
   wc.on('before-input-event', (ev, input) => {
     if (input.type !== 'keyDown') return;
-    if (input.key === 'F5') { ev.preventDefault(); win.loadURL(APP_URL); }
+    if (input.key === 'F5') { ev.preventDefault(); if (isOurs(wc.getURL())) wc.reloadIgnoringCache(); else win.loadURL(APP_URL); }
     else if (input.control && input.shift && input.key.toLowerCase() === 'i') { ev.preventDefault(); wc.toggleDevTools(); }
   });
   win.loadURL(APP_URL);
@@ -135,12 +145,13 @@ function pickSource() {
   });
 }
 const fromPicker = ev => picker && ev.sender === picker.webContents;
-ipcMain.handle('picker:sources', ev => fromPicker(ev) ? pickerSources.map(s => ({
+ipcMain.handle('picker:sources', ev => fromPicker(ev) ? { sound: wantSound, sources: pickerSources.map(s => ({
   id: s.id, name: s.name, isScreen: s.id.startsWith('screen:'), thumb: s.thumbnail.isEmpty() ? '' : s.thumbnail.toDataURL()
-})) : []);
+})) } : { sound: false, sources: [] });
 ipcMain.on('picker:choose', (ev, id, audio) => {
   if (!fromPicker(ev)) return;
   const source = pickerSources.find(s => s.id === id);
+  wantSound = !!audio;
   const resolve = pickerResolve;
   pickerResolve = null;
   if (resolve) resolve(source ? { source, audio: !!audio } : null);
