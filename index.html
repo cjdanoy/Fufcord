@@ -304,11 +304,12 @@
     <span id="friendChip" class="chip" hidden></span>
     <span class="right">
       <a class="dl" href="https://github.com/cjdanoy/Fufcord/releases/latest" target="_blank" rel="noopener">Windows app</a>
+      <button id="updBtn" class="small on" type="button" hidden title="A newer Fufcord is out. This reloads the app, which drops the call for a few seconds.">Update ready · reload</button>
       <button id="themeTog" class="small" type="button">Night</button>
       <button id="navTog" class="small" type="button" aria-pressed="true">Tabs</button>
       <button id="chatTog" class="small" type="button" aria-pressed="true">Chat</button>
       <button class="installBtn small" type="button" hidden>Install app</button>
-      <span id="ver">v2.2.1</span>
+      <span id="ver"></span>
     </span>
   </header>
 
@@ -452,6 +453,7 @@
 "use strict";
 const $ = id => document.getElementById(id);
 const PREFIX = "fufcord-v1-";
+const VERSION = "2.3.0";   // keep in step with version.json
 
 /* tiny DOM builder: el("div", {class:"x", text:"hi", onclick:fn}, child, "text") */
 function el(tag, props, ...kids) {
@@ -492,7 +494,7 @@ function num(v, lo, hi) { v = +v; return isFinite(v) ? Math.max(lo, Math.min(hi,
 function clean(r) {
   if (!r || typeof r !== "object" || typeof r.id !== "string" || !/^[\w-]{1,64}$/.test(r.id)) return null;
   if (!TYPES.includes(r.type) || typeof r.u !== "number" || !isFinite(r.u)) return null;
-  const o = { id: r.id, type: r.type, u: Math.min(r.u, Date.now() + 60000) };
+  const o = { id: r.id, type: r.type, u: Math.min(r.u, Date.now() + 864e5) };
   if (r.del) { o.del = true; return o; }
   switch (r.type) {
     case "channel": o.name = str(r.name, 24); break;
@@ -529,7 +531,9 @@ function saveDb() {
 function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 8); }
 function all(type) { return Object.values(db).filter(i => i.type === type && !i.del); }
 function put(item) {
-  item.u = Date.now();
+  // Always newer than the copy we're replacing, even if the other PC's clock runs ahead of ours.
+  const cur = db[item.id];
+  item.u = Math.max(Date.now(), cur ? cur.u + 1 : 0);
   db[item.id] = item;
   saveDb();
   if (conn && conn.open) conn.send({ t: "put", item });
@@ -928,9 +932,8 @@ $("joinForm").addEventListener("submit", async ev => {
   $("meChip").textContent = myName;
   setView("screen");
   renderAll();
-  if (typeof Peer === "undefined") { setStatus("Offline: can't reach the connection service. Your workspace still works and will sync later."); return; }
   await getMic();
-  openPeer("a");
+  startPeer();
 });
 
 document.querySelectorAll("nav .navItem[data-view]").forEach(b => b.addEventListener("click", () => setView(b.dataset.view)));
@@ -959,12 +962,29 @@ function micConstraints(id) {
   if (id) a.deviceId = { exact: id };
   return { audio: a };
 }
+function hookMic(stream) {
+  const t = stream.getAudioTracks()[0];
+  if (!t) return;
+  t.addEventListener("ended", async () => {
+    if (micStream !== stream) return;
+    sys("Your mic disconnected. Switching to the default one.");
+    micStream = null;
+    try {
+      micStream = await navigator.mediaDevices.getUserMedia(micConstraints(""));
+      micStream.getAudioTracks().forEach(x => x.enabled = !muted);
+      hookMic(micStream); startMeter(); startMicCall();
+    } catch (e) { sys("No working mic found. Pick one from the Mic menu when it's back."); }
+    listDevices();
+  });
+}
+
 async function getMic() {
   let saved = "";
   try { saved = localStorage.getItem("fc_mic") || ""; } catch (e) {}
   try {
     try { micStream = await navigator.mediaDevices.getUserMedia(micConstraints(saved)); }
     catch (e) { if (!saved) throw e; micStream = await navigator.mediaDevices.getUserMedia(micConstraints("")); }
+    hookMic(micStream);
     startMeter();
   } catch (e) {
     sys("No mic access, so you're listen-only. Chat and screen share still work.");
@@ -1000,6 +1020,7 @@ async function switchMic(id) {
   s.getAudioTracks().forEach(t => t.enabled = !muted);
   $("muteBtn").disabled = false;
   try { localStorage.setItem("fc_mic", id); } catch (e) {}
+  hookMic(s);
   startMeter();
   startMicCall();
   const o = $("micSel").selectedOptions[0];
@@ -1111,44 +1132,110 @@ document.addEventListener("visibilitychange", () => {
    ===================================================================== */
 function setStatus(t, ok) { $("status").textContent = t; $("status").className = ok ? "ok" : ""; }
 
+/* Getting connected, and STAYING connected. Either side can drop (wifi blip, sleep,
+   crash) and both sides keep quietly retrying until the link is back. */
+let mySlot = "", opening = false, pending = null, pendingAt = 0, fullTries = 0, restartT = 0, badLink = 0, libTries = 0;
+
+function startPeer() {
+  if (peer || opening) return;
+  if (typeof Peer === "undefined") { // connection library didn't load (offline at launch): keep trying to fetch it
+    setStatus("Offline. Your workspace still works here and will sync when you're back online.");
+    if (libTries++ < 200) {
+      const s = document.createElement("script");
+      s.src = "https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js?r=" + Date.now();
+      s.onload = startPeer;
+      s.onerror = () => { s.remove(); restartLater(15000); };
+      document.head.appendChild(s);
+    }
+    return;
+  }
+  opening = true;
+  openPeer("a");
+}
+function restartLater(ms) { clearTimeout(restartT); restartT = setTimeout(startPeer, ms); }
+
 function openPeer(slot) {
-  const p = new Peer(PREFIX + room + "-" + slot);
+  let p;
+  try { p = new Peer(PREFIX + room + "-" + slot); }
+  catch (e) { opening = false; restartLater(5000); return; }
   let opened = false;
   p.on("open", () => {
-    opened = true; peer = p;
+    opened = true; opening = false; peer = p; mySlot = slot; fullTries = 0;
     otherId = PREFIX + room + "-" + (slot === "a" ? "b" : "a");
-    setStatus("Waiting for your friend…");
-    setupConn(p.connect(otherId, { reliable: true }));
+    if (!conn) setStatus("Waiting for your friend…");
+    tryConnect();
   });
   p.on("connection", c => setupConn(c));
   p.on("call", onCall);
-  p.on("disconnected", () => { if (!p.destroyed) { setStatus("Reconnecting…"); try { p.reconnect(); } catch (e) {} } });
+  p.on("disconnected", () => {
+    if (p !== peer || p.destroyed) return;
+    if (!conn) setStatus("Reconnecting…");
+    try { p.reconnect(); } catch (e) {}
+  });
+  p.on("close", () => { if (p === peer) { peer = null; restartLater(3000); } });
   p.on("error", err => {
-    if (err.type === "unavailable-id" && !opened) {
+    const type = err && err.type;
+    if (type === "unavailable-id" && !opened) {
       try { p.destroy(); } catch (e) {}
-      if (slot === "a") openPeer("b");
-      else setStatus("Room is full (two people already in it)");
+      if (slot === "a") { openPeer("b"); return; }
+      // Both seats look taken. Usually one is our own old seat the server hasn't released yet
+      // (after a crash or a hard refresh), so keep trying for a while before calling it full.
+      opening = false; fullTries++;
+      setStatus(fullTries > 10 ? "Room is full (two people already in it)" : "Getting back in…");
+      restartLater(fullTries > 10 ? 15000 : 4000);
       return;
     }
-    if (err.type === "peer-unavailable") return;
-    if (err.type === "browser-incompatible") { setStatus("This browser can't do WebRTC. Use Chrome or Edge."); return; }
-    console.warn("peer error", err.type, err);
-    if (!conn) setStatus("Connection trouble (" + err.type + ")");
+    if (type === "peer-unavailable") { if (pending && !pending.open) pending = null; return; } // friend isn't here yet
+    if (type === "browser-incompatible") { opening = false; setStatus("This browser can't do WebRTC. Use Chrome or Edge."); return; }
+    console.warn("peer error", type, err);
+    if (!conn) setStatus("Connection trouble, retrying…");
+    if (!opened) { opening = false; try { p.destroy(); } catch (e) {} restartLater(5000); return; }
+    setTimeout(() => { if (p === peer && !p.destroyed && p.disconnected) { try { p.reconnect(); } catch (e) {} } }, 3000);
   });
 }
 
+function tryConnect() {
+  if (!peer || peer.destroyed || peer.disconnected || conn) return;
+  if (pending && !pending.open) {
+    if (Date.now() - pendingAt < 12000) return;       // still dialing
+    try { pending.close(); } catch (e) {}
+  }
+  pendingAt = Date.now();
+  pending = peer.connect(otherId, { reliable: true, metadata: { from: mySlot } });
+  setupConn(pending);
+}
+
+/* A link can die without ever telling us (laptop lid, router hiccup). Notice and redial. */
+function watchLink() {
+  if (!conn) return;
+  const pc = conn.peerConnection, st = pc && pc.iceConnectionState;
+  if (st === "failed" || st === "closed") badLink = 3;
+  else if (st === "disconnected") badLink++;
+  else badLink = 0;
+  if (badLink >= 3) { badLink = 0; friendLeft(true); }
+}
+setInterval(() => { watchLink(); tryConnect(); }, 6000);
+window.addEventListener("online", () => { if (peer && peer.disconnected && !peer.destroyed) { try { peer.reconnect(); } catch (e) {} } else startPeer(); });
+
+const startedBy = c => (c && c.metadata && c.metadata.from) || "";
 function setupConn(c) {
   c.on("open", () => {
-    if (conn && conn.open && conn !== c) { c.close(); return; }
-    conn = c;
+    if (conn && conn.open && conn !== c) {
+      // Both of us redialed at the same moment and now there are two links.
+      // Both sides keep the one that seat "a" started, so we always agree.
+      if (startedBy(c) === "a" && startedBy(conn) !== "a") { const old = conn; conn = c; try { old.close(); } catch (e) {} }
+      else { try { c.close(); } catch (e) {} return; }
+    }
+    conn = c; badLink = 0;
+    if (pending === c) pending = null;
     c.send({ t: "hello", name: myName });
     sendAll();
     setStatus(connectedAt ? "Connected to " + friendName : "Connected", true);
     startMicCall();
     if (screenStream) startScreenCall();
   });
-  c.on("data", onData);
-  c.on("close", () => { if (conn === c) friendLeft(); });
+  c.on("data", d => { if (conn === c) onData(d); });
+  c.on("close", () => { if (pending === c) pending = null; if (conn === c) friendLeft(true); });
   c.on("error", e => console.warn("conn error", e));
 }
 
@@ -1163,10 +1250,12 @@ function notify(m) {
   } catch (e) {}
 }
 
-function friendLeft() {
+function friendLeft(dropped) {
   if (!conn) return;
+  const old = conn;
   conn = null;
-  sys(friendName + " left.");
+  try { old.close(); } catch (e) {}
+  sys(friendName + (dropped === true ? " dropped off. Fufcord will reconnect by itself when it can." : " left."));
   play("leave");
   connectedAt = 0;
   $("friendChip").hidden = true; $("friendChip").classList.remove("talk");
@@ -1216,7 +1305,7 @@ function onData(d) {
   }
   else if (d.t === "react") { if (REACTS.includes(d.emoji)) floatUp(d.emoji); }
   else if (d.t === "screen-stop") hideRemoteScreen();
-  else if (d.t === "bye") friendLeft();
+  else if (d.t === "bye") friendLeft(false);
 }
 
 window.addEventListener("beforeunload", () => {
@@ -1476,6 +1565,21 @@ $("volIn").addEventListener("input", () => {
   const v = +$("volIn").value;
   $("remoteAudio").volume = v; $("remoteVideo").volume = v;
 });
+/* version label + "is there a newer Fufcord?" check */
+$("ver").textContent = "v" + VERSION;
+async function checkUpdate() {
+  if (location.protocol !== "https:") return;
+  try {
+    const r = await fetch("version.json?t=" + Date.now(), { cache: "no-store" });
+    if (!r.ok) return;
+    const j = await r.json();
+    if (j && typeof j.v === "string" && j.v !== VERSION) { $("updBtn").dataset.v = j.v; $("updBtn").hidden = false; }
+  } catch (e) {}
+}
+checkUpdate();
+setInterval(checkUpdate, 5 * 60 * 1000);
+$("updBtn").addEventListener("click", () => { location.href = "./?v=" + encodeURIComponent($("updBtn").dataset.v || String(Date.now())); });
+
 /* day / night */
 function paintTheme() { $("themeTog").textContent = document.documentElement.classList.contains("night") ? "Day" : "Night"; }
 paintTheme();
@@ -1531,6 +1635,7 @@ function zoomGeo() { // where the picture actually sits inside the stage at 100%
 }
 function applyZoom() {
   const v = $("remoteVideo"), g = zoomGeo(), z = zm.z;
+  if (!g.W || !g.H) return;
   const fit = (t, o, c, V) => { // keep the picture covering the window, or centered if it's smaller
     const size = c * z;
     if (size <= V + 0.5) return (V - size) / 2 - o * z;
