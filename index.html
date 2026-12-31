@@ -472,7 +472,7 @@
 "use strict";
 const $ = id => document.getElementById(id);
 const PREFIX = "fufcord-v1-";
-const VERSION = "2.4.0";   // keep in step with version.json
+const VERSION = "2.4.1";   // keep in step with version.json
 
 /* tiny DOM builder: el("div", {class:"x", text:"hi", onclick:fn}, child, "text") */
 function el(tag, props, ...kids) {
@@ -493,6 +493,7 @@ let peer = null, conn = null, otherId = null, myName = "", friendName = "Friend"
 let micStream = null, screenStream = null, micCall = null, screenCall = null;
 let remoteScreenCall = null, muted = false;
 let lastIn = null, lastOut = null;
+let friendVer = "", friendLegacy = false;   // what build the other side runs; "legacy" = the first builds, before workspaces
 
 /* =====================================================================
    Shared workspace data. Everything (chat rooms, messages, events,
@@ -555,7 +556,11 @@ function put(item) {
   item.u = Math.max(Date.now(), cur ? cur.u + 1 : 0);
   db[item.id] = item;
   saveDb();
-  if (conn && conn.open) conn.send({ t: "put", item });
+  if (conn && conn.open) {
+    conn.send({ t: "put", item });
+    // The earliest builds only understand plain chat lines, so say it their way too.
+    if (friendLegacy && item.type === "msg" && !item.del) conn.send({ t: "chat", text: item.text });
+  }
   changed(item, true);
 }
 function remove(id) { const it = db[id]; if (it) put({ id, type: it.type, del: true }); }
@@ -670,6 +675,7 @@ function editChannel(ch) {
 }
 function openChannel(id) {
   curCh = (db[id] && !db[id].del) ? id : "ch-general";
+  chatLimit = 300;
   renderChat(); renderNav();
   $("chatIn").focus();
 }
@@ -699,11 +705,17 @@ function appendMsg(m) {
   $("log").appendChild(d);
   $("log").scrollTop = $("log").scrollHeight;
 }
+let chatLimit = 300;
 function renderChat() {
   const ch = db[curCh];
   $("chatHead").textContent = "# " + (ch && !ch.del ? ch.name : "general");
   $("log").textContent = "";
-  all("msg").filter(m => m.ch === curCh).sort((a, b) => a.ts - b.ts).slice(-300).forEach(appendMsg);
+  const msgs = all("msg").filter(m => m.ch === curCh).sort((a, b) => a.ts - b.ts);
+  if (msgs.length > chatLimit) {
+    $("log").appendChild(el("button", { type: "button", class: "small", text: "Show earlier messages (" + (msgs.length - chatLimit) + " more)",
+      onclick: () => { chatLimit += 300; renderChat(); $("log").scrollTop = 0; } }));
+  }
+  msgs.slice(-chatLimit).forEach(appendMsg);
   if (!document.hidden) markSeen();
 }
 $("chatIn").addEventListener("keydown", ev => {
@@ -1313,7 +1325,7 @@ function setupConn(c) {
     }
     conn = c; badLink = 0;
     if (pending === c) pending = null;
-    c.send({ t: "hello", name: myName });
+    c.send({ t: "hello", name: myName, v: VERSION });
     sendAll();
     setStatus(connectedAt ? "Connected to " + friendName : "Connected", true);
     startMicCall();
@@ -1335,10 +1347,30 @@ function notify(m) {
   } catch (e) {}
 }
 
+/* You two need to be on the same Fufcord. Say so loudly when you're not. */
+function cmpVer(a, b) {
+  const x = String(a).split(".").map(Number), y = String(b).split(".").map(Number);
+  for (let i = 0; i < 3; i++) { const d = (x[i] || 0) - (y[i] || 0); if (d) return d > 0 ? 1 : -1; }
+  return 0;
+}
+function offerUpdate(v) { $("updBtn").dataset.v = v; $("updBtn").hidden = false; }
+function versionCheck() {
+  if (friendLegacy) {
+    sys(friendName + " is on a very old Fufcord. Chat will get through, but rooms, calendar, sprints and notes won't sync until they close and reopen it (Ctrl+F5 in a browser).");
+    return;
+  }
+  const c = cmpVer(friendVer, VERSION);
+  if (c > 0) { sys(friendName + " is on a newer Fufcord (v" + friendVer + "). Click \"Update ready\" up top to match."); offerUpdate(friendVer); }
+  else if (c < 0) {
+    sys(friendName + " is on an older Fufcord (v" + friendVer + "). They've been told to update; some things may not sync until they do.");
+    try { conn.send({ t: "outdated", v: VERSION }); } catch (e) {}
+  }
+}
+
 function friendLeft(dropped) {
   if (!conn) return;
   const old = conn;
-  conn = null;
+  conn = null; friendVer = ""; friendLegacy = false;
   try { old.close(); } catch (e) {}
   sys(friendName + (dropped === true ? " dropped off. Fufcord will reconnect by itself when it can." : " left."));
   play("leave");
@@ -1361,6 +1393,19 @@ function onData(d) {
     $("friendChip").textContent = friendName; $("friendChip").hidden = false;
     if (!connectedAt) connectedAt = Date.now();
     play("join");
+    friendVer = typeof d.v === "string" ? d.v.slice(0, 12) : "";
+    friendLegacy = !friendVer;
+    versionCheck();
+  }
+  else if (d.t === "chat") {            // a plain chat line from one of the earliest builds
+    const it = { id: uid(), type: "msg", ch: "ch-general", who: friendName, text: str(d.text, 20000), ts: Date.now(), u: Date.now() };
+    db[it.id] = it; saveDb(); changed(it, false);
+    play("msg");
+    if (document.hidden) { unread++; document.title = "(" + unread + ") " + BASE_TITLE; }
+    if (document.hidden || !document.hasFocus()) notify(it);
+  }
+  else if (d.t === "outdated") {        // the other side is newer than us
+    if (typeof d.v === "string" && cmpVer(d.v, VERSION) > 0) offerUpdate(d.v.slice(0, 12));
   }
   else if (d.t === "sync") {
     if (!Array.isArray(d.items)) return;
@@ -1661,7 +1706,12 @@ async function checkUpdate() {
     const r = await fetch("version.json?t=" + Date.now(), { cache: "no-store" });
     if (!r.ok) return;
     const j = await r.json();
-    if (j && typeof j.v === "string" && j.v !== VERSION) { $("updBtn").dataset.v = j.v; $("updBtn").hidden = false; }
+    if (!j || typeof j.v !== "string" || cmpVer(j.v, VERSION) <= 0) return;
+    offerUpdate(j.v);
+    // Not in a lobby yet? Nothing to interrupt, so just take the update (once per version, in case GitHub is slow to serve it).
+    let tried = false;
+    try { tried = !!sessionStorage.getItem("fc_upd_" + j.v); sessionStorage.setItem("fc_upd_" + j.v, "1"); } catch (e) { tried = true; }
+    if ($("app").hidden && !tried) location.href = "./?v=" + encodeURIComponent(j.v);
   } catch (e) {}
 }
 checkUpdate();
