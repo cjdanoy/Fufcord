@@ -13,6 +13,7 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.provider.Settings;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowManager;
@@ -44,6 +45,7 @@ public class MainActivity extends Activity {
     private View fullView;
     private WebChromeClient.CustomViewCallback fullCallback;
     private boolean inCall = false, speaker = true;
+    private boolean micAsking = false, micAsked = false;
     private final Handler ui = new Handler(Looper.getMainLooper());
 
     @Override
@@ -103,6 +105,33 @@ public class MainActivity extends Activity {
         });
 
         if (saved == null) web.loadUrl(APP_URL); else web.restoreState(saved);
+
+        // Ask for the mic up front, so it's already settled by the time you hit Join.
+        if (!hasMic()) askForMic();
+    }
+
+    private boolean hasMic() {
+        return checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED;
+    }
+
+    private void askForMic() {
+        if (micAsking) return;
+        micAsking = true; micAsked = true;
+        requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, REQ_MIC);
+    }
+
+    /** "blocked" = Android won't even show the question any more; only its settings page can turn the mic back on. */
+    private String micState() {
+        if (hasMic()) return "granted";
+        if (micAsked && !micAsking && !shouldShowRequestPermissionRationale(Manifest.permission.RECORD_AUDIO)) return "blocked";
+        return "ask";
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        // Back from Android's settings with the mic now allowed: tell the page to switch it on.
+        if (web != null && hasMic()) web.evaluateJavascript("window.fufRetryMic&&window.fufRetryMic()", null);
     }
 
     private void leaveFullscreen() {
@@ -129,23 +158,25 @@ public class MainActivity extends Activity {
         boolean wantsMic = false;
         for (String r : req.getResources()) if (PermissionRequest.RESOURCE_AUDIO_CAPTURE.equals(r)) wantsMic = true;
         if (origin == null || !APP_HOST.equals(origin.getHost()) || !wantsMic) { req.deny(); return; }
-        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+        if (hasMic()) {
             req.grant(new String[]{PermissionRequest.RESOURCE_AUDIO_CAPTURE});
             return;
         }
-        if (pendingWeb != null) { try { pendingWeb.deny(); } catch (Exception e) { /* stale */ } }
-        pendingWeb = req;
-        requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, REQ_MIC);
+        if (pendingWeb != null && pendingWeb != req) { try { pendingWeb.deny(); } catch (Exception e) { /* stale */ } }
+        pendingWeb = req;          // answered in onRequestPermissionsResult
+        askForMic();               // (does nothing if the question is already on screen)
     }
 
     @Override
     public void onRequestPermissionsResult(int code, String[] perms, int[] results) {
         super.onRequestPermissionsResult(code, perms, results);
-        if (code != REQ_MIC || pendingWeb == null) return;
+        if (code != REQ_MIC) return;
+        micAsking = false;
+        if (pendingWeb == null) return;
         PermissionRequest req = pendingWeb;
         pendingWeb = null;
         try {
-            if (results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED) req.grant(new String[]{PermissionRequest.RESOURCE_AUDIO_CAPTURE});
+            if (hasMic()) req.grant(new String[]{PermissionRequest.RESOURCE_AUDIO_CAPTURE});   // trust the real state, not the dialog's report
             else req.deny();
         } catch (Exception e) { /* page moved on */ }
     }
@@ -157,7 +188,8 @@ public class MainActivity extends Activity {
         Intent svc = new Intent(this, CallService.class);
         if (on) {
             getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-            if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            // Never put this question up while the mic question is still open: Android would cancel that one.
+            if (!micAsking && Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
                 requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, REQ_NOTIFY);
             }
             try { startForegroundService(svc); } catch (Exception e) { /* not allowed right now; the call still works while the app is open */ }
@@ -217,6 +249,18 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface
         public String version() { return versionName(); }
+
+        @JavascriptInterface
+        public String micPermission() { return micState(); }
+
+        @JavascriptInterface
+        public void openSettings() {
+            ui.post(new Runnable() { @Override public void run() {
+                try {
+                    startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", getPackageName(), null)));
+                } catch (Exception e) { /* no settings screen */ }
+            } });
+        }
     }
 
     @Override

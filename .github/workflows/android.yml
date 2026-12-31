@@ -5,6 +5,8 @@ on:
     branches: [main]
     paths: ["android/**", ".github/workflows/android.yml"]
   workflow_dispatch:
+  schedule:
+    - cron: "17 6 */3 * *"   # every few days: touch the saved signing key so GitHub doesn't expire it
 
 permissions:
   contents: write
@@ -18,25 +20,46 @@ jobs:
         with:
           distribution: temurin
           java-version: 17
+      # The signing key decides whether a new APK can install over the old one. Best case it lives
+      # in repo secrets (ANDROID_KS_B64 + ANDROID_KS_PASS). Otherwise it's kept in this repo's Actions
+      # cache, which is never published with the code, so the same key is reused build after build.
+      # The scheduled run touches that cache every few days so GitHub doesn't expire it.
+      - name: Restore saved signing key
+        id: keycache
+        uses: actions/cache@v4
+        with:
+          path: android/keystore
+          key: fufcord-android-signing-key-v1
       - name: Signing key
         env:
           KS_B64: ${{ secrets.ANDROID_KS_B64 }}
+          KS_SECRET_PASS: ${{ secrets.ANDROID_KS_PASS }}
         run: |
+          mkdir -p android/keystore
           if [ -n "$KS_B64" ]; then
             echo "$KS_B64" | base64 -d > android/key.p12
-            echo "Using the saved signing key."
+            echo "KS_PASS=$KS_SECRET_PASS" >> "$GITHUB_ENV"
+            echo "Using the signing key from repo secrets."
           else
-            # No saved key: sign with a throwaway one. The app works, but a later build
-            # can't install over this one (uninstall first) until a key is saved as a secret.
-            keytool -genkeypair -keystore android/key.p12 -storetype PKCS12 -alias fufcord -keyalg RSA \
-              -keysize 2048 -validity 10000 -storepass fufcord-temp -dname "CN=Fufcord"
-            echo "Using a throwaway signing key."
+            if [ ! -f android/keystore/key.p12 ]; then
+              PASS=$(openssl rand -hex 24)
+              keytool -genkeypair -keystore android/keystore/key.p12 -storetype PKCS12 -alias fufcord -keyalg RSA \
+                -keysize 2048 -validity 10000 -storepass "$PASS" -dname "CN=Fufcord"
+              echo "$PASS" > android/keystore/pass
+              echo "Made a new signing key (the installed app must be uninstalled once before this build installs)."
+            else
+              echo "Reusing the saved signing key."
+            fi
+            cp android/keystore/key.p12 android/key.p12
+            PASS=$(cat android/keystore/pass)
+            echo "::add-mask::$PASS"
+            echo "KS_PASS=$PASS" >> "$GITHUB_ENV"
           fi
       - name: Build
-        env:
-          KS_PASS: ${{ secrets.ANDROID_KS_PASS || 'fufcord-temp' }}
+        if: github.event_name != 'schedule'
         run: bash android/build.sh
       - name: Publish
+        if: github.event_name != 'schedule'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |

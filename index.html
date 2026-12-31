@@ -636,7 +636,7 @@
 "use strict";
 const $ = id => document.getElementById(id);
 const PREFIX = "fufcord-v1-";
-const VERSION = "2.9.0";
+const VERSION = "2.9.1";
 const APK_DOWNLOAD = "https://github.com/cjdanoy/Fufcord/releases/download/android/Fufcord.apk";
 const APP_DOWNLOAD = "https://github.com/cjdanoy/Fufcord/releases/latest/download/Fufcord-Setup.exe";   // keep in step with version.json
 
@@ -1240,18 +1240,46 @@ function hookMic(stream) {
   });
 }
 
-async function getMic() {
+/* Open the mic, trying progressively plainer settings. Some phones refuse the "clean up my voice"
+   options outright, and a refusal there shouldn't cost you the mic altogether. */
+async function openMic(id) {
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw new Error("this browser has no microphone support");
+  const tries = [micConstraints(id)];
+  if (id) tries.push(micConstraints(""));
+  tries.push({ audio: true }, { audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+  let last = null;
+  for (const c of tries) {
+    try { return await navigator.mediaDevices.getUserMedia(c); }
+    catch (e) { last = e; if (e && (e.name === "NotAllowedError" || e.name === "SecurityError")) break; }   // a "no" is a no; don't keep asking
+  }
+  throw last || new Error("unknown error");
+}
+let micWhy = "";                        // why the mic isn't on, when it isn't
+function paintMicBtn() {
+  const off = !micStream;
+  $("muteBtn").disabled = false;
+  $("muteBtn").textContent = $("theaterMute").textContent = off ? "Turn mic on" : muted ? "Unmute mic" : "Mute mic";
+  $("muteBtn").className = off || muted ? "warn" : "";
+  $("theaterMute").className = "small" + (off || muted ? " warn" : "");
+}
+async function getMic(retry) {
   let saved = "";
   try { saved = localStorage.getItem("fc_mic") || ""; } catch (e) {}
   try {
-    try { micStream = await navigator.mediaDevices.getUserMedia(micConstraints(saved)); }
-    catch (e) { if (!saved) throw e; micStream = await navigator.mediaDevices.getUserMedia(micConstraints("")); }
+    micStream = await openMic(saved);
+    micStream.getAudioTracks().forEach(t => t.enabled = !muted);
+    micWhy = "";
     hookMic(micStream);
     startMeter();
+    if (retry) { sys("Mic is on."); startMicCall(); }
   } catch (e) {
-    sys("No mic access, so you're listen-only. Chat and screen share still work.");
-    $("muteBtn").disabled = true;
+    micStream = null;
+    micWhy = ((e && e.name) || "Error") + (e && e.message ? ": " + e.message : "");
+    const blocked = e && (e.name === "NotAllowedError" || e.name === "SecurityError");
+    if (window.FufAndroid && blocked) sys("Android is blocking the microphone for Fufcord, so you're listen-only. Tap \"Turn mic on\" at the bottom to fix it.");
+    else sys("Couldn't open the mic (" + micWhy + "), so you're listen-only. Chat and screen share still work. Tap \"Turn mic on\" to try again.");
   }
+  paintMicBtn();
   await listDevices();
   let spk = "";
   try { spk = localStorage.getItem("fc_spk") || ""; } catch (e) {}
@@ -1291,7 +1319,7 @@ async function switchMic(id) {
   if (micStream) micStream.getTracks().forEach(t => t.stop());
   micStream = s;
   s.getAudioTracks().forEach(t => t.enabled = !muted);
-  $("muteBtn").disabled = false;
+  micWhy = ""; paintMicBtn();
   try { localStorage.setItem("fc_mic", id); } catch (e) {}
   hookMic(s);
   startMeter();
@@ -2161,6 +2189,7 @@ function setupConn(c, seat) {
 $("diagBtn").addEventListener("click", () => {
   const sig = !peer ? "not connected to the matchmaking service" : peer.disconnected ? "matchmaking service: reconnecting" : "matchmaking service: OK";
   sys("You: " + myName + " · v" + VERSION + " · lobby #" + room + " · seat " + (mySlot || "none yet") + " · " + sig);
+  sys("Your mic: " + (micStream ? (muted ? "on, muted" : "on") : "off" + (micWhy ? " (" + micWhy + ")" : "")) + (window.FufAndroid ? " · Android permission: " + (android("micPermission") || "unknown") : ""));
   const ls = Array.from(links.values());
   if (!ls.length) sys("Nobody else is connected to you right now. Everyone must type the exact same room code and be on the same version.");
   ls.forEach(l => {
@@ -2646,13 +2675,25 @@ document.addEventListener("keydown", ev => {
   if (ev.key === "Escape" && $("app").classList.contains("theater") && !$("dlg").open && !document.fullscreenElement) setTheater(false);
 });
 $("shareBtn").addEventListener("click", () => { setView("screen"); toggleShare(); });
+let micBusy = false;
+async function retryMic() {            // no mic yet: try again, and on Android send them to the permission switch if that's what's wrong
+  if (micStream || micBusy) return;
+  micBusy = true;
+  try {
+    if (window.FufAndroid && android("micPermission") === "blocked") {
+      sys("Opening Android's settings for Fufcord. Tap Permissions, then Microphone, then \"Allow only while using the app\", and come back here.");
+      android("openSettings");
+      return;
+    }
+    await getMic(true);
+  } finally { micBusy = false; }
+}
+window.fufRetryMic = () => { if (!micStream && !$("app").hidden) retryMic(); };   // the Android app calls this when you come back from settings
 function toggleMute() {
-  if (!micStream) return;
+  if (!micStream) { retryMic(); return; }
   muted = !muted;
   micStream.getAudioTracks().forEach(t => t.enabled = !muted);
-  $("muteBtn").textContent = $("theaterMute").textContent = muted ? "Unmute mic" : "Mute mic";
-  $("muteBtn").className = muted ? "warn" : "";
-  $("theaterMute").className = "small" + (muted ? " warn" : "");
+  paintMicBtn();
 }
 $("muteBtn").addEventListener("click", toggleMute);
 $("theaterMute").addEventListener("click", toggleMute);
@@ -2706,7 +2747,8 @@ $("updBtn").addEventListener("click", () => { location.href = "./?v=" + encodeUR
 
 /* things that only exist inside the Android app (the app exposes a small FufAndroid object) */
 function android(method, arg) {
-  try { if (window.FufAndroid && typeof window.FufAndroid[method] === "function") return window.FufAndroid[method](arg); } catch (e) {}
+  // The Android bridge only finds a method if it's called with exactly the number of arguments it declares.
+  try { if (window.FufAndroid && typeof window.FufAndroid[method] === "function") return arg === undefined ? window.FufAndroid[method]() : window.FufAndroid[method](arg); } catch (e) {}
   return undefined;
 }
 let latestApk = "", myApk = "", speakerOn = true;
