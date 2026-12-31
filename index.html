@@ -78,7 +78,9 @@
   #lobbyBtns { display: flex; gap: 6px; margin: 6px 0 2px; }
   #lobbyBtns button { flex: 1; padding: 3px 4px; font-size: 12px; box-shadow: 2px 2px 0 var(--shadow); }
   #join .verline { margin-top: 12px; text-align: center; font: 700 12px var(--mono); color: var(--text); }
-  #join .dl { display: block; margin-top: 12px; text-align: center; font-size: 12px; }
+  #join .dl { display: block; margin-top: 12px; text-align: center; font-size: 13px; }
+  #join .dlBtn { padding: 9px; border: 2px solid var(--line); border-radius: 6px; background: var(--panel2); box-shadow: 3px 3px 0 var(--shadow); text-decoration: none; font-weight: 700; }
+  #join .dlBtn:hover { background: var(--sky); color: var(--onaccent); }
 
   /* app shell */
   #app { --navw: 200px; --chatw: 330px; --chath: 250px; height: 100%; display: grid; grid-template-rows: auto 1fr auto; grid-template-columns: var(--navw) minmax(0, 1fr) var(--chatw); }
@@ -320,7 +322,7 @@
     <label class="keep"><input type="checkbox" id="keepIn" checked> Keep this lobby in my list</label>
     <button class="on" type="submit">Join</button>
     <button class="installBtn" type="button" hidden>Install as desktop app</button>
-    <a class="dl" href="https://github.com/cjdanoy/Fufcord/releases/latest" target="_blank" rel="noopener">Get the Windows app (.exe)</a>
+    <a class="dl dlBtn" href="https://github.com/cjdanoy/Fufcord/releases/latest/download/Fufcord-Setup.exe" title="Starts downloading Fufcord-Setup.exe straight away">⬇ Download the Windows app (.exe)</a>
     <div class="verline" id="joinVer"></div>
     <small>Everyone uses the same room code. It's the lock on your calls and the name of your shared workspace, so make it weird and keep using the same one.</small>
   </form>
@@ -336,7 +338,8 @@
     <span id="friendChips"></span>
     <button id="diagBtn" class="small" type="button" title="Who is connected, and how">Who's here?</button>
     <span class="right">
-      <a class="dl" href="https://github.com/cjdanoy/Fufcord/releases/latest" target="_blank" rel="noopener">Windows app</a>
+      <a class="dl" href="https://github.com/cjdanoy/Fufcord/releases/latest/download/Fufcord-Setup.exe" title="Starts downloading Fufcord-Setup.exe straight away">⬇ Windows app</a>
+      <button id="appUpd" class="small on" type="button" hidden title="Downloads the newest Fufcord-Setup.exe. Close Fufcord, then run it.">New Windows app · download</button>
       <button id="updBtn" class="small on" type="button" hidden title="A newer Fufcord is out. This reloads the app, which drops the call for a few seconds.">Update ready · reload</button>
       <button id="themeTog" class="small" type="button">Night</button>
       <button id="navTog" class="small" type="button" aria-pressed="true">Tabs</button>
@@ -526,7 +529,8 @@
 "use strict";
 const $ = id => document.getElementById(id);
 const PREFIX = "fufcord-v1-";
-const VERSION = "2.6.0";   // keep in step with version.json
+const VERSION = "2.6.1";
+const APP_DOWNLOAD = "https://github.com/cjdanoy/Fufcord/releases/latest/download/Fufcord-Setup.exe";   // keep in step with version.json
 
 /* tiny DOM builder: el("div", {class:"x", text:"hi", onclick:fn}, child, "text") */
 function el(tag, props, ...kids) {
@@ -2080,12 +2084,19 @@ const BASE_TITLE = "Fufcord v" + VERSION;
 document.title = BASE_TITLE;                       // shows in the window title bar and taskbar
 $("ver").textContent = "v" + VERSION;
 $("joinVer").textContent = "Version " + VERSION;
+let latestShell = "", myShell = "";   // newest Windows app that exists vs the one that's running
+function paintShellUpdate() { $("appUpd").hidden = !(myShell && latestShell && cmpVer(latestShell, myShell) > 0); }
+$("appUpd").addEventListener("click", () => {
+  window.open(APP_DOWNLOAD, "_blank", "noopener");
+  sys("Downloading the new Windows app in your browser. When it finishes: close Fufcord, then run Fufcord-Setup.exe.");
+});
 async function checkUpdate() {
   if (location.protocol !== "https:") return;
   try {
     const r = await fetch("version.json?t=" + Date.now(), { cache: "no-store" });
     if (!r.ok) return;
     const j = await r.json();
+    if (j && typeof j.app === "string") { latestShell = j.app; paintShellUpdate(); }
     if (!j || typeof j.v !== "string" || cmpVer(j.v, VERSION) <= 0) return;
     offerUpdate(j.v);
     // Not in a lobby yet? Nothing to interrupt, so just take the update (once per version, in case GitHub is slow to serve it).
@@ -2135,6 +2146,7 @@ if (window.fufDesktop) {
   window.fufDesktop.info().then(i => {
     if (!i) return;
     $("ver").textContent += " · app " + i.version;
+    myShell = String(i.version || ""); paintShellUpdate();
     $("joinVer").textContent += " · Windows app " + i.version;
     $("muteBtn").title = i.muteKey + " mutes from any app";
   }).catch(() => {});
