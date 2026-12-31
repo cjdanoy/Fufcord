@@ -68,6 +68,15 @@
   #join button { width: 100%; margin-top: 12px; padding: 11px; }
   #join button[type=submit] { margin-top: 22px; letter-spacing: .14em; text-transform: uppercase; }
   #join small { display: block; margin-top: 14px; color: var(--dim); }
+  #join label.keep { display: flex; align-items: center; gap: 8px; margin: 12px 0 0; font-size: 13px; font-weight: 400; text-transform: none; letter-spacing: 0; cursor: pointer; }
+  #join label.keep input { width: 16px; height: 16px; padding: 0; accent-color: var(--teal); }
+  #lobbyList h2 { margin: 0 0 8px; font-size: 11px; font-weight: 700; letter-spacing: .16em; text-transform: uppercase; }
+  #lobbyList .row { display: flex; gap: 8px; margin-bottom: 8px; }
+  #lobbyList .row button { margin: 0; width: auto; padding: 8px 12px; }
+  #lobbyList .row button.go { flex: 1; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--mono); }
+  #lobbyList hr { border: 0; border-top: 2px solid var(--line); margin: 16px 0 4px; }
+  #lobbyBtns { display: flex; gap: 6px; margin: 6px 0 2px; }
+  #lobbyBtns button { flex: 1; padding: 3px 4px; font-size: 12px; box-shadow: 2px 2px 0 var(--shadow); }
   #join .verline { margin-top: 12px; text-align: center; font: 700 12px var(--mono); color: var(--text); }
   #join .dl { display: block; margin-top: 12px; text-align: center; font-size: 12px; }
 
@@ -284,10 +293,12 @@
   <form id="joinForm">
     <h1>fuf<span>cord</span></h1>
     <p>Two people. Sharp screens. One tiny game studio.</p>
+    <div id="lobbyList" hidden></div>
     <label for="nameIn">Your name</label>
     <input id="nameIn" maxlength="24" required autocomplete="off">
     <label for="roomIn">Room code</label>
     <input id="roomIn" maxlength="40" required autocomplete="off" placeholder="something only you two know">
+    <label class="keep"><input type="checkbox" id="keepIn" checked> Keep this lobby in my list</label>
     <button class="on" type="submit">Join</button>
     <button class="installBtn" type="button" hidden>Install as desktop app</button>
     <a class="dl" href="https://github.com/cjdanoy/Fufcord/releases/latest" target="_blank" rel="noopener">Get the Windows app (.exe)</a>
@@ -316,6 +327,12 @@
   </header>
 
   <nav aria-label="Workspace">
+    <h4>Lobbies</h4>
+    <div id="lobbyNav"></div>
+    <div id="lobbyBtns">
+      <button id="keepBtn" type="button"></button>
+      <button id="leaveBtn" type="button" class="warn" title="Hang up and go back to the lobby list">Leave</button>
+    </div>
     <h4>Call</h4>
     <button class="navItem" data-view="screen"><span class="name">Screen share</span><span class="live" id="liveTag" hidden>LIVE</span></button>
     <h4>Chat rooms <button id="addChBtn" title="New chat room" aria-label="New chat room">+</button></h4>
@@ -455,7 +472,7 @@
 "use strict";
 const $ = id => document.getElementById(id);
 const PREFIX = "fufcord-v1-";
-const VERSION = "2.3.1";   // keep in step with version.json
+const VERSION = "2.4.0";   // keep in step with version.json
 
 /* tiny DOM builder: el("div", {class:"x", text:"hi", onclick:fn}, child, "text") */
 function el(tag, props, ...kids) {
@@ -913,11 +930,75 @@ NOTE_COLORS.forEach(c => {
 });
 
 /* =====================================================================
+   Lobbies: a lobby is just a room code. "Keeping" one bookmarks it on this
+   PC so it's always one click away, like a server in your sidebar. Its chat
+   rooms, calendar, sprints and notes are stored under that code either way.
+   ===================================================================== */
+const slug = s => String(s || "").trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+function lobbies() {
+  try {
+    const l = JSON.parse(localStorage.getItem("fc_lobbies") || "[]");
+    return Array.isArray(l) ? l.filter(x => x && typeof x.code === "string" && slug(x.code)).slice(0, 30) : [];
+  } catch (e) { return []; }
+}
+function saveLobbies(l) { try { localStorage.setItem("fc_lobbies", JSON.stringify(l)); } catch (e) {} }
+function isKept(code) { return lobbies().some(x => slug(x.code) === slug(code)); }
+function keepLobby(code) { if (slug(code) && !isKept(code)) { const l = lobbies(); l.push({ code: String(code).trim().slice(0, 40) }); saveLobbies(l); } }
+function forgetLobby(code) { saveLobbies(lobbies().filter(x => slug(x.code) !== slug(code))); }
+
+function renderLobbyList() {           // on the join screen
+  const box = $("lobbyList"), l = lobbies();
+  box.textContent = "";
+  box.hidden = !l.length;
+  if (!l.length) return;
+  box.appendChild(el("h2", { text: "Your lobbies" }));
+  l.forEach(x => {
+    box.appendChild(el("div", { class: "row" },
+      el("button", { type: "button", class: "go", text: "# " + x.code, title: "Join " + x.code, onclick: () => {
+        $("roomIn").value = x.code;
+        if ($("nameIn").value.trim()) $("joinForm").requestSubmit(); else $("nameIn").focus();
+      } }),
+      el("button", { type: "button", text: "✕", title: "Remove from my list", "aria-label": "Remove " + x.code + " from my list", onclick: () => { forgetLobby(x.code); renderLobbyList(); } })));
+  });
+  box.appendChild(el("hr"));
+}
+function renderLobbyNav() {            // in the sidebar
+  const box = $("lobbyNav"), l = lobbies(), here = l.some(x => slug(x.code) === room);
+  box.textContent = "";
+  if (!here) box.appendChild(el("div", { class: "navItem active" }, el("span", { class: "name", text: "# " + room })));
+  l.forEach(x => {
+    const cur = slug(x.code) === room;
+    box.appendChild(el("button", { type: "button", class: "navItem" + (cur ? " active" : ""), title: cur ? "You're here" : "Switch to " + x.code,
+      onclick: () => { if (!cur) leaveLobby(x.code); } }, el("span", { class: "name", text: "# " + x.code })));
+  });
+  $("keepBtn").textContent = here ? "Forget" : "Keep";
+  $("keepBtn").title = here ? "Take this lobby off your list (its data stays on this PC)" : "Keep this lobby in your list";
+}
+let leaving = false;
+function leaveLobby(nextCode) {        // hang up cleanly, then go to the join screen (or straight into another lobby)
+  if (leaving) return;
+  leaving = true;
+  try { if (dbKey) localStorage.setItem(dbKey, JSON.stringify(db)); } catch (e) {}
+  try { if (conn && conn.open) conn.send({ t: "bye" }); } catch (e) {}
+  [micStream, screenStream].forEach(s => { if (s) s.getTracks().forEach(t => t.stop()); });
+  try { if (nextCode) sessionStorage.setItem("fc_autojoin", nextCode); else sessionStorage.setItem("fc_left", "1"); } catch (e) {}
+  setTimeout(() => { try { if (peer) peer.destroy(); } catch (e) {} location.reload(); }, 150);   // tiny pause so "bye" gets out
+}
+$("leaveBtn").addEventListener("click", () => leaveLobby(""));
+$("keepBtn").addEventListener("click", () => {
+  const raw = (() => { try { return localStorage.getItem("fc_room") || room; } catch (e) { return room; } })();
+  if (isKept(room)) forgetLobby(room); else keepLobby(slug(raw) === room ? raw : room);
+  renderLobbyNav();
+});
+renderLobbyList();
+
+/* =====================================================================
    Join
    ===================================================================== */
 try {
   $("nameIn").value = localStorage.getItem("fc_name") || "";
   $("roomIn").value = localStorage.getItem("fc_room") || "";
+  if (sessionStorage.getItem("fc_left")) { sessionStorage.removeItem("fc_left"); $("roomIn").value = ""; }
 } catch (e) {}
 
 $("joinForm").addEventListener("submit", async ev => {
@@ -926,6 +1007,7 @@ $("joinForm").addEventListener("submit", async ev => {
   room = $("roomIn").value.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
   if (!room) { $("roomIn").focus(); return; }
   try { localStorage.setItem("fc_name", myName); localStorage.setItem("fc_room", $("roomIn").value.trim()); } catch (e) {}
+  if ($("keepIn").checked) keepLobby($("roomIn").value);
   dbKey = "fuf_db_" + room; seenKey = "fuf_seen_" + room;
   loadDb();
   pickActiveSprint();
@@ -933,6 +1015,7 @@ $("joinForm").addEventListener("submit", async ev => {
   $("roomLabel").textContent = "#" + room;
   $("meChip").textContent = myName;
   setView("screen");
+  renderLobbyNav();
   renderAll();
   await getMic();
   startPeer();
@@ -1703,6 +1786,16 @@ document.addEventListener("keydown", ev => {
   } else return;
   ev.preventDefault();
 });
+
+/* switching lobbies reloads the app and lands straight in the next one */
+try {
+  const next = sessionStorage.getItem("fc_autojoin");
+  if (next) {
+    sessionStorage.removeItem("fc_autojoin");
+    $("roomIn").value = next;
+    if ($("nameIn").value.trim()) $("joinForm").requestSubmit();
+  }
+} catch (e) {}
 </script>
 </body>
 </html>
