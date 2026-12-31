@@ -199,6 +199,39 @@
   #ttsText { flex: 1; min-width: 220px; background: var(--panel2); border: 2px solid var(--line); border-radius: 6px; padding: 8px 10px; }
   #ttsVoice { max-width: 240px; }
 
+  /* mini DAW */
+  #dawView { display: flex; flex-direction: column; overflow: hidden; }
+  #dawBody { flex: 1; min-height: 0; display: grid; grid-template-columns: 250px minmax(0, 1fr); }
+  #dawPool { border-right: 2px solid var(--line); padding: 12px; overflow-y: auto; background: var(--panel); }
+  #dawPool h3, #dawInspect h3 { margin: 0 0 8px; font-size: 11px; font-weight: 700; letter-spacing: .18em; text-transform: uppercase; border-bottom: 2px solid var(--line); padding-bottom: 4px; }
+  #dawPool .row { display: flex; gap: 6px; margin-bottom: 8px; }
+  #dawPool .row button { flex: 1; padding: 5px 6px; font-size: 12px; box-shadow: 2px 2px 0 var(--shadow); }
+  #dawFromSlots { width: 100%; margin-bottom: 10px; }
+  .pclip { display: flex; align-items: center; gap: 6px; background: var(--panel2); border: 2px solid var(--line); border-radius: 4px; padding: 5px 6px; margin-bottom: 6px; cursor: grab; box-shadow: 2px 2px 0 var(--shadow); }
+  .pclip .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .pclip .nm small { display: block; color: var(--dim); font-size: 10px; }
+  .pclip button { padding: 1px 7px; font-size: 12px; box-shadow: none; }
+  .pclip.missing { opacity: .55; cursor: default; }
+  #dawMain { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+  #dawScroll { flex: 1; overflow: auto; background: var(--bg); min-height: 280px; }
+  #dawLane { position: relative; }
+  #dawRuler { height: 22px; position: sticky; top: 0; z-index: 3; background: var(--band); border-bottom: 2px solid var(--line); cursor: pointer; font: 10px var(--mono); }
+  #dawRuler span { position: absolute; top: 4px; padding-left: 3px; border-left: 2px solid var(--line); height: 18px; color: var(--onaccent); }
+  .dtrack { position: relative; height: 62px; border-bottom: 2px solid var(--line); background-image: linear-gradient(90deg, var(--hatch) 1px, transparent 1px); background-size: 50px 100%; }
+  .dtrack:nth-child(odd) { background-color: var(--panel2); }
+  .dreg { position: absolute; top: 4px; height: 52px; border: 2px solid #1b1730; border-radius: 4px; overflow: hidden; cursor: grab; touch-action: none; box-shadow: 2px 2px 0 var(--shadow); color: #1b1730; }
+  .dreg.sel { outline: 3px solid var(--danger); outline-offset: 1px; z-index: 2; }
+  .dreg canvas { position: absolute; inset: 0; width: 100%; height: 100%; opacity: .55; }
+  .dreg b { position: relative; display: block; font-size: 11px; padding: 1px 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #dawHead { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--danger); z-index: 4; pointer-events: none; }
+  #dawInspect { border-top: 2px solid var(--line); padding: 10px 14px; background: var(--panel); display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+  #dawInspect label { display: flex; align-items: center; gap: 8px; font-size: 12px; margin: 3px 0; }
+  #dawInspect label span { width: 92px; }
+  #dawInspect input[type=range] { flex: 1; width: auto; }
+  #dawInspect .none { color: var(--dim); font-size: 12px; }
+  #dawView.dropping #dawScroll { outline: 4px dashed var(--teal); outline-offset: -6px; }
+  @media (max-width: 700px) { #dawBody { grid-template-columns: 1fr; grid-template-rows: 180px minmax(0, 1fr); } #dawPool { border-right: 0; border-bottom: 2px solid var(--line); } #dawInspect { grid-template-columns: 1fr; } }
+
   /* sticky notes */
   #notesView { display: flex; flex-direction: column; overflow: hidden; }
   #noteBoard { flex: 1; overflow: auto; }
@@ -394,6 +427,7 @@
     <h4>Call</h4>
     <button class="navItem" data-view="screen"><span class="name">Screen share</span><span class="live" id="liveTag" hidden>LIVE</span></button>
     <button class="navItem" data-view="sb"><span class="name">Soundboard</span></button>
+    <button class="navItem" data-view="daw"><span class="name">Mini DAW</span></button>
     <h4>Chat rooms <button id="addChBtn" title="New chat room" aria-label="New chat room">+</button></h4>
     <div id="chList"></div>
     <h4>Team</h4>
@@ -484,6 +518,43 @@
       </section>
     </div>
 
+    <div id="dawView" class="view" data-name="daw" hidden>
+      <div class="toolbar">
+        <h2>Mini DAW</h2>
+        <button id="dawPlay" class="on" type="button">▶ Play</button>
+        <button id="dawPlayAll" type="button" title="Starts playback on everyone's computer in the lobby">▶ Play for everyone</button>
+        <button id="dawStop" type="button">■ Stop</button>
+        <label class="hint"><input type="checkbox" id="dawLoop"> Loop</label>
+        <span class="spacer"></span>
+        <button id="dawExport" type="button" title="Mixes the whole thing down and saves it as a WAV file">Export WAV</button>
+      </div>
+      <div id="dawBody">
+        <div id="dawPool">
+          <h3>Shared clips</h3>
+          <div class="row">
+            <button id="dawRec" type="button">● Record</button>
+            <button id="dawFile" type="button">Add audio file</button>
+            <input id="dawFileIn" type="file" accept="audio/*" multiple hidden>
+          </div>
+          <select id="dawFromSlots" aria-label="Add one of my voice clips"></select>
+          <div id="dawClips"></div>
+          <p class="hint">Drag a clip onto a track (or hit +). You can also drop audio files anywhere on this page. Everyone in the lobby gets the same clips and the same arrangement.</p>
+        </div>
+        <div id="dawMain">
+          <div id="dawScroll"><div id="dawLane"><div id="dawRuler"></div><div id="dawTracks"></div><div id="dawHead"></div></div></div>
+          <div id="dawInspect">
+            <div id="dawSel"></div>
+            <div>
+              <h3>Shared FX</h3>
+              <label><span>Delay time</span><input id="fxDlyTime" type="range" min="0.05" max="1.5" step="0.01"></label>
+              <label><span>Delay repeats</span><input id="fxDlyFb" type="range" min="0" max="0.9" step="0.01"></label>
+              <label><span>Reverb size</span><input id="fxRevSize" type="range" min="0.3" max="6" step="0.1"></label>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
     <div id="notesView" class="view" data-name="notes" hidden>
       <div class="toolbar">
         <h2>Sticky notes</h2>
@@ -565,7 +636,7 @@
 "use strict";
 const $ = id => document.getElementById(id);
 const PREFIX = "fufcord-v1-";
-const VERSION = "2.8.0";
+const VERSION = "2.9.0";
 const APK_DOWNLOAD = "https://github.com/cjdanoy/Fufcord/releases/download/android/Fufcord.apk";
 const APP_DOWNLOAD = "https://github.com/cjdanoy/Fufcord/releases/latest/download/Fufcord-Setup.exe";   // keep in step with version.json
 
@@ -595,7 +666,9 @@ let lastIn = null, lastOut = null;
    When you two connect, both sides swap everything and keep whichever
    copy of each item was edited last. No server holds any of it.
    ===================================================================== */
-const TYPES = ["channel", "msg", "event", "sprint", "task", "note"];
+const TYPES = ["channel", "msg", "event", "sprint", "task", "note", "aclip", "areg", "aset"];
+const DAW_LEN = 120, DAW_TRACKS = 4;                 // mini DAW: seconds of timeline, number of tracks
+const orDef = (v, d, lo, hi) => (v == null || !isFinite(+v)) ? d : Math.max(lo, Math.min(hi, +v));
 const STATUSES = [["backlog", "Backlog"], ["todo", "To do"], ["doing", "Doing"], ["done", "Done"]];
 const NOTE_COLORS = ["#f6d776", "#f2aeb4", "#a9d3ee", "#9fdcc4", "#c9b8e8"];
 const OLD_NOTE_COLORS = ["#ffe066", "#ff9ecb", "#9be7ff", "#b6f24a", "#ffb86b"];
@@ -619,6 +692,11 @@ function clean(r) {
       o.title = str(r.title, 160); o.notes = str(r.notes, 4000);
       o.status = STATUSES.some(s => s[0] === r.status) ? r.status : "backlog";
       o.sprint = str(r.sprint, 64); o.who = str(r.who, 24); o.ts = num(r.ts, 0, 9e15); break;
+    case "aclip": o.name = str(r.name, 40); o.who = str(r.who, 24); o.dur = num(r.dur, 0, 600); o.ts = num(r.ts, 0, 9e15); break;
+    case "areg":
+      o.clip = str(r.clip, 64); o.track = Math.round(num(r.track, 0, DAW_TRACKS - 1)); o.start = num(r.start, 0, DAW_LEN);
+      o.gain = orDef(r.gain, 1, 0, 2); o.speed = orDef(r.speed, 1, 0.25, 3); o.dly = orDef(r.dly, 0, 0, 1); o.rev = orDef(r.rev, 0, 0, 1); o.rvs = !!r.rvs; break;
+    case "aset": o.dlyTime = orDef(r.dlyTime, 0.3, 0.05, 1.5); o.dlyFb = orDef(r.dlyFb, 0.35, 0, 0.9); o.revSize = orDef(r.revSize, 2, 0.3, 6); o.loop = !!r.loop; break;
     case "note":
       o.text = str(r.text, 2000); o.color = NOTE_COLORS.includes(r.color) || OLD_NOTE_COLORS.includes(r.color) ? r.color : NOTE_COLORS[0];
       o.x = num(r.x, 0, 2200); o.y = num(r.y, 0, 1400); break;
@@ -679,8 +757,13 @@ function changed(it, mine) {
   else if (it.type === "sprint") { renderCal(); renderSprints(); }
   else if (it.type === "task") renderSprints();
   else if (it.type === "note") renderNotes();
+  else if (it.type === "aclip" || it.type === "areg" || it.type === "aset") {
+    if (it.type === "aclip" && it.del) dropBlob(it.id);
+    if (it.type === "aclip" && !it.del && !mine) setTimeout(requestMissingBlobs, 3000);   // the audio normally arrives right behind it
+    renderDaw();
+  }
 }
-function renderAll() { renderNav(); renderChat(); renderCal(); renderSprints(); renderNotes(); }
+function renderAll() { renderNav(); renderChat(); renderCal(); renderSprints(); renderNotes(); renderDaw(); }
 
 /* ---------- generic pop-up form ---------- */
 function openForm(title, fields, onSave, onDelete) {
@@ -1122,6 +1205,7 @@ $("joinForm").addEventListener("submit", async ev => {
   setView("screen");
   renderLobbyNav();
   renderAll();
+  idbOpen().then(idbLoadRoom).then(() => { renderDaw(); requestMissingBlobs(); });
   await getMic();
   startPeer();
   android("setInCall", true);
@@ -1517,6 +1601,400 @@ $("ttsBtn").addEventListener("click", () => { sendTts($("ttsText").value); $("tt
 $("ttsText").addEventListener("keydown", ev => { if (ev.key === "Enter") { ev.preventDefault(); $("ttsBtn").click(); } });
 
 /* =====================================================================
+   Mini DAW: a shared clip pool and a four-track timeline that the whole
+   lobby edits together. Every placed clip has its own volume, speed,
+   reverse, and how much it feeds the shared delay and reverb.
+   The arrangement syncs like notes and tasks do. The audio itself is too
+   big for that, so it's kept in a separate store and passed around on demand.
+   ===================================================================== */
+const DAW_PPS = 50, DAW_ROW = 64, DAW_SNAP = 0.05, BLOB_MAX_CHARS = 2100000, POOL_MAX = 40;
+const REG_COLORS = ["#f6d776", "#f2aeb4", "#a9d3ee", "#9fdcc4", "#c9b8e8"];
+const blobs = new Map();               // clip id -> audio as a data: URL
+const bufs = new Map(), rbufs = new Map(), peaks = new Map();   // decoded audio, reversed copies, waveform outlines
+const okBlob = d => typeof d === "string" && d.length < BLOB_MAX_CHARS && /^data:audio\/[\w.+-]+[;,]/.test(d);
+let idb = null, dawSelId = "", dawPos = 0, dawLive = null, dawRecState = null;
+
+function idbOpen() {
+  return new Promise(res => {
+    try {
+      const rq = indexedDB.open("fufcord", 1);
+      rq.onupgradeneeded = () => rq.result.createObjectStore("blobs");
+      rq.onsuccess = () => { idb = rq.result; res(idb); };
+      rq.onerror = () => res(null);
+    } catch (e) { res(null); }
+  });
+}
+function idbPut(id, v) { try { if (idb) idb.transaction("blobs", "readwrite").objectStore("blobs").put(v, room + "|" + id); } catch (e) {} }
+function idbDel(id) { try { if (idb) idb.transaction("blobs", "readwrite").objectStore("blobs").delete(room + "|" + id); } catch (e) {} }
+function idbLoadRoom() {
+  return new Promise(res => {
+    if (!idb) { res(); return; }
+    const pre = room + "|";
+    try {
+      const rq = idb.transaction("blobs").objectStore("blobs").openCursor(IDBKeyRange.bound(pre, pre + "\uffff"));
+      rq.onsuccess = () => { const c = rq.result; if (c) { if (okBlob(c.value)) blobs.set(String(c.key).slice(pre.length), c.value); c.continue(); } else res(); };
+      rq.onerror = () => res();
+    } catch (e) { res(); }
+  });
+}
+function keepBlob(id, data) { blobs.set(id, data); idbPut(id, data); }
+function dropBlob(id) { blobs.delete(id); bufs.delete(id); rbufs.delete(id); peaks.delete(id); idbDel(id); }
+function requestMissingBlobs() {
+  const ids = all("aclip").filter(c => !blobs.has(c.id)).map(c => c.id);
+  if (ids.length) broadcast({ t: "blobwant", ids: ids.slice(0, POOL_MAX) });
+}
+function dawSet() { const s = db["daw-settings"]; return clean(Object.assign({ id: "daw-settings", type: "aset", u: 1 }, s && !s.del ? s : {})); }
+
+async function getBuf(id) {
+  if (bufs.has(id)) return bufs.get(id);
+  const data = blobs.get(id);
+  if (!data) return null;
+  try {
+    const ab = await (await fetch(data)).arrayBuffer();
+    const b = await actx().decodeAudioData(ab);
+    bufs.set(id, b);
+    return b;
+  } catch (e) { return null; }
+}
+function getRev(id) {                   // the same audio, backwards
+  if (rbufs.has(id)) return rbufs.get(id);
+  const b = bufs.get(id);
+  if (!b) return null;
+  const r = actx().createBuffer(b.numberOfChannels, b.length, b.sampleRate);
+  for (let c = 0; c < b.numberOfChannels; c++) { const s = b.getChannelData(c), d = r.getChannelData(c); for (let i = 0, n = s.length; i < n; i++) d[i] = s[n - 1 - i]; }
+  rbufs.set(id, r);
+  return r;
+}
+function getPeaks(id) {
+  if (peaks.has(id)) return peaks.get(id);
+  const b = bufs.get(id);
+  if (!b) return null;
+  const N = 240, d = b.getChannelData(0), step = Math.max(1, Math.floor(d.length / N)), out = new Float32Array(N);
+  for (let i = 0; i < N; i++) { let m = 0; const end = Math.min(d.length, (i + 1) * step); for (let j = i * step; j < end; j += 4) { const v = Math.abs(d[j]); if (v > m) m = v; } out[i] = m; }
+  peaks.set(id, out);
+  return out;
+}
+
+/* --- getting audio in --- */
+async function addAudioClip(name, data) {
+  if (!okBlob(data)) { sys("\"" + name + "\" is too big for the shared pool (about 1.5 MB max). Trim it or export it as MP3 first."); return null; }
+  if (all("aclip").length >= POOL_MAX) { sys("The shared clip pool is full (" + POOL_MAX + "). Delete a few first."); return null; }
+  const id = uid();
+  blobs.set(id, data);
+  const b = await getBuf(id);
+  if (!b) { blobs.delete(id); sys("Couldn't read \"" + name + "\" as audio."); return null; }
+  keepBlob(id, data);
+  put({ id, type: "aclip", name: String(name).slice(0, 40), who: myName, dur: b.duration, ts: Date.now() });
+  broadcast({ t: "blob", id, data });
+  return id;
+}
+function readFileAsDataUrl(f) { return new Promise(res => { const fr = new FileReader(); fr.onload = () => res(String(fr.result)); fr.onerror = () => res(""); fr.readAsDataURL(f); }); }
+async function addFiles(files) {
+  for (const f of Array.from(files || [])) {
+    if (!/^audio\//.test(f.type) && !/\.(wav|mp3|ogg|m4a|flac|aac|webm|opus)$/i.test(f.name)) { sys("\"" + f.name + "\" doesn't look like audio."); continue; }
+    if (f.size > 1500000) { sys("\"" + f.name + "\" is " + (f.size / 1048576).toFixed(1) + " MB. The shared pool takes about 1.5 MB per clip, so trim it or export it as MP3 first."); continue; }
+    let data = await readFileAsDataUrl(f);
+    if (data && !/^data:audio\//.test(data)) data = data.replace(/^data:[^;,]*/, "data:audio/" + (f.name.split(".").pop() || "wav").toLowerCase());
+    await addAudioClip(f.name.replace(/\.[^.]+$/, ""), data);
+  }
+}
+function dawRecord() {                  // record straight into the shared pool (30 seconds max)
+  if (dawRecState) { try { dawRecState.mr.stop(); } catch (e) {} return; }
+  if (!micStream || typeof MediaRecorder === "undefined") { sys("No mic to record from."); return; }
+  const src = micStream.clone();
+  src.getAudioTracks().forEach(t => t.enabled = true);
+  const mime = ["audio/webm;codecs=opus", "audio/webm", "audio/ogg;codecs=opus", "audio/mp4"].find(m => MediaRecorder.isTypeSupported(m)) || "";
+  let mr;
+  try { mr = new MediaRecorder(src, mime ? { mimeType: mime, audioBitsPerSecond: 64000 } : undefined); }
+  catch (e) { src.getTracks().forEach(t => t.stop()); sys("Couldn't start recording: " + e.message); return; }
+  const parts = [];
+  mr.ondataavailable = ev => { if (ev.data && ev.data.size) parts.push(ev.data); };
+  mr.onstop = async () => {
+    clearTimeout(dawRecState && dawRecState.timer);
+    src.getTracks().forEach(t => t.stop());
+    dawRecState = null; paintDawRec();
+    const data = await readFileAsDataUrl(new Blob(parts, { type: (mr.mimeType || mime || "audio/webm").split(";")[0] }));
+    await addAudioClip(myName + " take " + (all("aclip").filter(c => c.who === myName).length + 1), data);
+  };
+  dawRecState = { mr, timer: setTimeout(() => { try { mr.stop(); } catch (e) {} }, 30000) };
+  mr.start();
+  paintDawRec();
+}
+function paintDawRec() { $("dawRec").textContent = dawRecState ? "■ Stop" : "● Record"; $("dawRec").className = dawRecState ? "warn" : ""; }
+
+/* --- the arrangement --- */
+const regLen = r => { const c = db[r.clip]; return c && !c.del ? c.dur / (r.speed || 1) : 0; };
+function dawEnd() { let e = 0; all("areg").forEach(r => { e = Math.max(e, r.start + regLen(r)); }); return e; }
+function placeClip(clipId, track, start) {
+  const id = uid();
+  put({ id, type: "areg", clip: clipId, track: Math.max(0, Math.min(DAW_TRACKS - 1, track)), start: Math.max(0, Math.min(DAW_LEN - 1, Math.round(start / DAW_SNAP) * DAW_SNAP)), gain: 1, speed: 1, dly: 0, rev: 0, rvs: false });
+  dawSelId = id; renderDaw();
+}
+function deleteClip(c) {
+  all("areg").filter(r => r.clip === c.id).forEach(r => remove(r.id));
+  remove(c.id);
+}
+const fmtDur = s => (s >= 60 ? Math.floor(s / 60) + ":" + String(Math.floor(s % 60)).padStart(2, "0") : s.toFixed(1) + "s");
+
+function renderDaw() {
+  if (!dbKey) return;
+  // pool
+  const pool = $("dawClips");
+  pool.textContent = "";
+  const clipsNow = all("aclip").sort((a, b) => a.ts - b.ts);
+  clipsNow.forEach(c => {
+    const have = blobs.has(c.id);
+    const row = el("div", { class: "pclip" + (have ? "" : " missing"), draggable: have, title: have ? "Drag onto a track" : "Still fetching this one from the others…",
+      ondragstart: ev => { ev.dataTransfer.setData("text/plain", "fufclip:" + c.id); ev.dataTransfer.effectAllowed = "copy"; } },
+      el("button", { type: "button", text: "▶", title: "Listen", "aria-label": "Listen to " + c.name, disabled: !have, onclick: () => previewClip(c.id) }),
+      el("div", { class: "nm" }, c.name, el("small", { text: (c.who || "?") + " · " + fmtDur(c.dur) + (have ? "" : " · fetching…") })),
+      el("button", { type: "button", text: "+", title: "Add to the timeline at the playhead", "aria-label": "Add " + c.name + " to the timeline", disabled: !have,
+        onclick: () => { const used = new Set(all("areg").filter(r => r.start < dawPos + c.dur && r.start + regLen(r) > dawPos).map(r => r.track)); let t = 0; while (t < DAW_TRACKS - 1 && used.has(t)) t++; placeClip(c.id, t, dawPos); } }),
+      el("button", { type: "button", text: "✕", title: "Delete this clip for everyone", "aria-label": "Delete " + c.name, onclick: () => deleteClip(c) }));
+    pool.appendChild(row);
+  });
+  if (!clipsNow.length) pool.appendChild(el("p", { class: "hint", text: "No clips yet. Record one, add a file, or pull in one of your voice clips." }));
+  // my voice clip slots
+  const sel = $("dawFromSlots");
+  sel.textContent = "";
+  sel.appendChild(el("option", { value: "", text: "Add one of my voice clips…" }));
+  clips.forEach((c, i) => { if (c.data) sel.appendChild(el("option", { value: String(i), text: c.name || "Clip " + (i + 1) })); });
+
+  // timeline
+  const W = DAW_LEN * DAW_PPS;
+  $("dawLane").style.width = W + "px";
+  const ruler = $("dawRuler");
+  if (!ruler.childElementCount) for (let s = 0; s < DAW_LEN; s += 2) { const m = el("span", { text: fmtDur(s).replace(".0s", "s") }); m.style.left = s * DAW_PPS + "px"; ruler.appendChild(m); }
+  const tracks = $("dawTracks");
+  tracks.textContent = "";
+  for (let t = 0; t < DAW_TRACKS; t++) tracks.appendChild(el("div", { class: "dtrack", "data-track": String(t) }));
+  if (dawSelId && !(db[dawSelId] && !db[dawSelId].del)) dawSelId = "";
+  all("areg").forEach(r => {
+    const c = db[r.clip];
+    if (!c || c.del) return;
+    const w = Math.max(8, regLen(r) * DAW_PPS);
+    const box = el("div", { class: "dreg" + (r.id === dawSelId ? " sel" : ""), title: c.name }, el("canvas", { width: Math.min(1200, Math.round(w)), height: 52 }), el("b", { text: (r.rvs ? "◀ " : "") + c.name }));
+    box.style.left = r.start * DAW_PPS + "px"; box.style.width = w + "px";
+    box.style.background = REG_COLORS[Math.abs(hashStr(r.clip)) % REG_COLORS.length];
+    regionDrag(box, r);
+    tracks.children[r.track].appendChild(box);
+    const cv = box.firstChild;
+    getBuf(r.clip).then(b => { if (b) drawWave(cv, getPeaks(r.clip), r.rvs); });
+  });
+  paintHead();
+  renderInspector();
+  const s = dawSet();
+  if (!fxPending) { $("fxDlyTime").value = String(s.dlyTime); $("fxDlyFb").value = String(s.dlyFb); $("fxRevSize").value = String(s.revSize); }   // don't yank a slider mid-drag
+  $("dawLoop").checked = s.loop;
+}
+function hashStr(s) { let h = 0; for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0; return h; }
+function drawWave(cv, pk, reversed) {
+  if (!pk) return;
+  const g = cv.getContext("2d"), W = cv.width, H = cv.height;
+  g.clearRect(0, 0, W, H); g.fillStyle = "#1b1730";
+  for (let x = 0; x < W; x++) { let i = Math.floor(x / W * pk.length); if (reversed) i = pk.length - 1 - i; const a = Math.max(1, pk[i] * H); g.fillRect(x, (H - a) / 2, 1, a); }
+}
+function paintHead() { $("dawHead").style.left = dawPos * DAW_PPS + "px"; }
+
+function regionDrag(box, r) {           // drag a placed clip along its track or onto another; a plain click selects it
+  box.addEventListener("pointerdown", ev => {
+    if (ev.pointerType === "mouse" && ev.button !== 0) return;
+    ev.preventDefault();
+    try { box.setPointerCapture(ev.pointerId); } catch (e) {}
+    const sx = ev.clientX, sy = ev.clientY, x0 = r.start * DAW_PPS;
+    let moved = false, nx = x0, nt = r.track;
+    const move = e => {
+      const dx = e.clientX - sx, dy = e.clientY - sy;
+      if (!moved && Math.abs(dx) < 4 && Math.abs(dy) < 4) return;
+      moved = true;
+      nx = Math.max(0, Math.min((DAW_LEN - 0.2) * DAW_PPS, x0 + dx));
+      nt = Math.max(0, Math.min(DAW_TRACKS - 1, r.track + Math.round(dy / DAW_ROW)));
+      box.style.left = nx + "px";
+      box.style.transform = "translateY(" + (nt - r.track) * DAW_ROW + "px)";
+    };
+    const up = () => {
+      box.removeEventListener("pointermove", move); box.removeEventListener("pointerup", up); box.removeEventListener("pointercancel", up);
+      dawSelId = r.id;
+      const cur = db[r.id];
+      if (moved && cur && !cur.del) put(Object.assign({}, cur, { start: Math.round(nx / DAW_PPS / DAW_SNAP) * DAW_SNAP, track: nt }));
+      else renderDaw();
+    };
+    box.addEventListener("pointermove", move); box.addEventListener("pointerup", up); box.addEventListener("pointercancel", up);
+  });
+}
+
+let regEditT = 0;
+function editRegion(patch) {            // an inspector slider moved
+  const cur = db[dawSelId];
+  if (!cur || cur.del) return;
+  db[cur.id] = Object.assign({}, cur, patch);          // feel instant here, tell everyone a beat later
+  clearTimeout(regEditT);
+  regEditT = setTimeout(() => { const c = db[dawSelId]; if (c && !c.del) put(Object.assign({}, c)); if (dawLive) dawPlay(dawNow()); }, 180);
+}
+function renderInspector() {
+  const box = $("dawSel"), r = db[dawSelId];
+  box.textContent = "";
+  box.appendChild(el("h3", { text: "Selected clip" }));
+  if (!r || r.del) { box.appendChild(el("p", { class: "none", text: "Click a clip on the timeline to change its volume, speed, direction, delay and reverb." })); return; }
+  const c = db[r.clip];
+  const slider = (label, key, min, max, step) => {
+    const inp = el("input", { type: "range", min: String(min), max: String(max), step: String(step), value: String(r[key]), "aria-label": label, oninput: () => editRegion({ [key]: +inp.value }) });
+    return el("label", null, el("span", { text: label }), inp);
+  };
+  box.appendChild(el("div", { class: "none", text: (c && c.name) || "clip" }));
+  box.appendChild(slider("Volume", "gain", 0, 2, 0.01));
+  box.appendChild(slider("Speed / pitch", "speed", 0.25, 3, 0.01));
+  box.appendChild(slider("Delay", "dly", 0, 1, 0.01));
+  box.appendChild(slider("Reverb", "rev", 0, 1, 0.01));
+  const rv = el("input", { type: "checkbox", checked: !!r.rvs, onchange: () => { editRegion({ rvs: rv.checked }); } });
+  box.appendChild(el("label", null, el("span", { text: "Reverse" }), rv));
+  box.appendChild(el("button", { type: "button", class: "small warn", text: "Remove from timeline", onclick: () => { remove(r.id); } }));
+}
+
+/* --- sound --- */
+function impulse(ctx, seconds) {        // a burst of fading noise is all a reverb needs
+  const n = Math.max(1, Math.floor(ctx.sampleRate * seconds)), b = ctx.createBuffer(2, n, ctx.sampleRate);
+  for (let c = 0; c < 2; c++) { const d = b.getChannelData(c); for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / n, 2.6); }
+  return b;
+}
+function dawGraph(ctx, out) {
+  const s = dawSet(), dry = ctx.createGain(), dIn = ctx.createGain(), rIn = ctx.createGain();
+  const delay = ctx.createDelay(2), fb = ctx.createGain(), conv = ctx.createConvolver(), wet = ctx.createGain();
+  delay.delayTime.value = s.dlyTime; fb.gain.value = s.dlyFb; conv.buffer = impulse(ctx, s.revSize); wet.gain.value = 0.6;
+  dIn.connect(delay); delay.connect(fb); fb.connect(delay); delay.connect(out);
+  rIn.connect(conv); conv.connect(wet); wet.connect(out);
+  dry.connect(out);
+  return { dry, dIn, rIn };
+}
+function dawSchedule(ctx, g, t0, from) {
+  const srcs = [];
+  all("areg").forEach(r => {
+    let b = bufs.get(r.clip);
+    if (!b) return;
+    if (r.rvs) b = getRev(r.clip) || b;
+    const speed = r.speed || 1, len = b.duration / speed;
+    if (r.start + len <= from) return;
+    const src = ctx.createBufferSource(), gn = ctx.createGain(), d = ctx.createGain(), v = ctx.createGain();
+    src.buffer = b; src.playbackRate.value = speed; gn.gain.value = r.gain; d.gain.value = r.dly; v.gain.value = r.rev;
+    src.connect(gn); gn.connect(g.dry); gn.connect(d); d.connect(g.dIn); gn.connect(v); v.connect(g.rIn);
+    src.start(t0 + Math.max(0, r.start - from), Math.max(0, from - r.start) * speed);
+    srcs.push(src);
+  });
+  return srcs;
+}
+async function dawPreload() { await Promise.all(Array.from(new Set(all("areg").map(r => r.clip))).map(getBuf)); }
+const dawNow = () => dawLive ? dawLive.from + (actx().currentTime - dawLive.t0) : dawPos;
+function dawStop(keepPos) {
+  if (dawLive) {
+    cancelAnimationFrame(dawLive.raf);
+    dawLive.srcs.forEach(s => { try { s.stop(); } catch (e) {} });
+    try { dawLive.out.disconnect(); } catch (e) {}
+    dawLive = null;
+  }
+  if (!keepPos) { dawPos = 0; }
+  paintHead();
+  $("dawPlay").textContent = "▶ Play";
+}
+async function dawPlay(from) {
+  await dawPreload();
+  dawStop(true);
+  const end = dawEnd();
+  if (!end) { sys("Nothing on the timeline yet. Drag a clip onto a track first."); return; }
+  if (from == null || from >= end) from = 0;
+  const ctx = actx(), out = ctx.createGain();
+  out.connect(sfxOut());
+  const g = dawGraph(ctx, out), t0 = ctx.currentTime + 0.06;
+  const live = dawLive = { t0, from, out, srcs: dawSchedule(ctx, g, t0, from), raf: 0 };
+  $("dawPlay").textContent = "❚❚ Pause";
+  const tick = () => {
+    if (dawLive !== live) return;
+    dawPos = Math.max(0, dawNow());
+    paintHead();
+    const loop = dawSet().loop;
+    if (dawPos >= end + (loop ? 0 : 2.5)) { if (loop) { dawPlay(0); } else { dawStop(false); } return; }
+    live.raf = requestAnimationFrame(tick);
+  };
+  live.raf = requestAnimationFrame(tick);
+}
+async function previewClip(id) {
+  const b = await getBuf(id);
+  if (!b) return;
+  const ctx = actx(), s = ctx.createBufferSource();
+  s.buffer = b; s.connect(sfxOut()); s.start();
+}
+async function dawExport() {
+  await dawPreload();
+  const end = dawEnd();
+  if (!end) { sys("Nothing to export yet."); return; }
+  const rate = 44100, off = new OfflineAudioContext(2, Math.ceil((end + 3) * rate), rate);
+  dawSchedule(off, dawGraph(off, off.destination), 0, 0);
+  const b = await off.startRendering();
+  const n = b.length, L = b.getChannelData(0), R = b.numberOfChannels > 1 ? b.getChannelData(1) : L;
+  let peak = 0;
+  for (let i = 0; i < n; i++) { const m = Math.max(Math.abs(L[i]), Math.abs(R[i])); if (m > peak) peak = m; }
+  const k = peak > 0.98 ? 0.98 / peak : 1;                                   // bring it down if it would clip
+  const dv = new DataView(new ArrayBuffer(44 + n * 4)), w = (o, s) => { for (let i = 0; i < s.length; i++) dv.setUint8(o + i, s.charCodeAt(i)); };
+  w(0, "RIFF"); dv.setUint32(4, 36 + n * 4, true); w(8, "WAVEfmt "); dv.setUint32(16, 16, true); dv.setUint16(20, 1, true); dv.setUint16(22, 2, true);
+  dv.setUint32(24, rate, true); dv.setUint32(28, rate * 4, true); dv.setUint16(32, 4, true); dv.setUint16(34, 16, true); w(36, "data"); dv.setUint32(40, n * 4, true);
+  for (let i = 0; i < n; i++) { dv.setInt16(44 + i * 4, Math.max(-1, Math.min(1, L[i] * k)) * 32767, true); dv.setInt16(46 + i * 4, Math.max(-1, Math.min(1, R[i] * k)) * 32767, true); }
+  const a = el("a", { href: URL.createObjectURL(new Blob([dv.buffer], { type: "audio/wav" })), download: "fufcord-jam.wav" });
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  sys("Exported " + fmtDur(end + 3) + " as fufcord-jam.wav.");
+  return dv.byteLength;
+}
+
+/* --- wiring --- */
+$("dawPlay").addEventListener("click", () => { if (dawLive) dawStop(true); else dawPlay(dawPos); });
+$("dawStop").addEventListener("click", () => { dawStop(false); broadcast({ t: "dawstop" }); });
+$("dawPlayAll").addEventListener("click", () => { broadcast({ t: "dawplay" }); dawPlay(0); });
+$("dawExport").addEventListener("click", dawExport);
+$("dawRec").addEventListener("click", dawRecord);
+$("dawFile").addEventListener("click", () => $("dawFileIn").click());
+$("dawFileIn").addEventListener("change", () => { addFiles($("dawFileIn").files); $("dawFileIn").value = ""; });
+$("dawFromSlots").addEventListener("change", () => {
+  const i = $("dawFromSlots").value;
+  if (i !== "" && clips[+i] && clips[+i].data) addAudioClip(clips[+i].name || "Clip " + (+i + 1), clips[+i].data);
+  $("dawFromSlots").value = "";
+});
+$("dawLoop").addEventListener("change", () => put(Object.assign(dawSet(), { loop: $("dawLoop").checked })));
+let fxT = 0, fxPending = null;         // slider values you've set but not yet sent
+["fxDlyTime", "fxDlyFb", "fxRevSize"].forEach(id => $(id).addEventListener("input", () => {
+  fxPending = { dlyTime: +$("fxDlyTime").value, dlyFb: +$("fxDlyFb").value, revSize: +$("fxRevSize").value };
+  clearTimeout(fxT);
+  fxT = setTimeout(() => { const v = fxPending; fxPending = null; if (v) put(Object.assign(dawSet(), v)); if (dawLive) dawPlay(dawNow()); }, 200);
+}));
+$("dawRuler").addEventListener("click", ev => {       // click the ruler to move the playhead
+  const x = ev.clientX - $("dawLane").getBoundingClientRect().left;
+  dawPos = Math.max(0, Math.min(DAW_LEN, x / DAW_PPS));
+  if (dawLive) dawPlay(dawPos); else paintHead();
+});
+$("dawTracks").addEventListener("dragover", ev => { ev.preventDefault(); });
+$("dawTracks").addEventListener("drop", ev => {       // a pool clip landed on a track
+  const d = ev.dataTransfer.getData("text/plain") || "";
+  if (!d.startsWith("fufclip:")) return;
+  ev.preventDefault(); ev.stopPropagation();
+  const id = d.slice(8), c = db[id], r = $("dawTracks").getBoundingClientRect();
+  if (!c || c.del || c.type !== "aclip") return;
+  placeClip(id, Math.floor((ev.clientY - r.top) / DAW_ROW), (ev.clientX - r.left) / DAW_PPS);
+});
+const hasFiles = ev => ev.dataTransfer && Array.from(ev.dataTransfer.types || []).includes("Files");
+$("dawView").addEventListener("dragover", ev => { if (hasFiles(ev)) { ev.preventDefault(); $("dawView").classList.add("dropping"); } });
+$("dawView").addEventListener("dragleave", ev => { if (ev.target === $("dawView") || !$("dawView").contains(ev.relatedTarget)) $("dawView").classList.remove("dropping"); });
+$("dawView").addEventListener("drop", ev => {         // audio files dragged in from the desktop
+  $("dawView").classList.remove("dropping");
+  if (!hasFiles(ev)) return;
+  ev.preventDefault();
+  addFiles(ev.dataTransfer.files);
+});
+document.addEventListener("keydown", ev => {
+  if (curView !== "daw" || $("dlg").open || $("app").hidden) return;
+  if (/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement && document.activeElement.tagName) && document.activeElement.type !== "range" && document.activeElement.type !== "checkbox") return;
+  if (ev.key === " ") { ev.preventDefault(); $("dawPlay").click(); }
+  else if ((ev.key === "Delete" || ev.key === "Backspace") && dawSelId && db[dawSelId] && !db[dawSelId].del) { ev.preventDefault(); remove(dawSelId); }
+});
+
+/* =====================================================================
    Connection
    ===================================================================== */
 function setStatus(t, ok) { $("status").textContent = t; $("status").className = ok ? "ok" : ""; }
@@ -1773,6 +2251,7 @@ function onData(l, d) {
     d.items.slice(0, 500).forEach(r => { const it = merge(r); if (it) fresh.push(it); });
     if (!fresh.length) return;
     saveDb(); pickActiveSprint(); renderAll();
+    setTimeout(requestMissingBlobs, 800);
     broadcast({ t: "sync", items: fresh }, l);     // pass news along, in case two people can't reach each other directly
   }
   else if (d.t === "put") {
@@ -1793,6 +2272,17 @@ function onData(l, d) {
   }
   else if (d.t === "react") { if (REACTS.includes(d.emoji)) floatUp(d.emoji); }
   else if (d.t === "clip") { if (Date.now() - lastSfx > 250) { lastSfx = Date.now(); playData(d.data); } }
+  else if (d.t === "blob") {             // the audio for a shared clip
+    if (typeof d.id === "string" && /^[\w-]{1,64}$/.test(d.id) && okBlob(d.data) && !blobs.has(d.id) && blobs.size < POOL_MAX * 2) { keepBlob(d.id, d.data); renderDaw(); }
+  }
+  else if (d.t === "blobwant") {         // they're missing some clip audio that we have
+    if (Array.isArray(d.ids)) d.ids.slice(0, POOL_MAX).forEach((id, i) => {
+      const data = typeof id === "string" && blobs.get(id);
+      if (data) setTimeout(() => { try { if (l.conn && l.conn.open) l.conn.send({ t: "blob", id, data }); } catch (e) {} }, i * 200);
+    });
+  }
+  else if (d.t === "dawplay") { if (sfxOn) dawPlay(0); }
+  else if (d.t === "dawstop") dawStop(false);
   else if (d.t === "tts") { if (typeof d.text === "string") say(d.text, str(d.voice, 80), d.pitch); }
   else if (d.t === "screen-stop") removeShare(l.seat);
   else if (d.t === "bye") linkLeft(l, false);
