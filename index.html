@@ -232,6 +232,52 @@
   #dawView.dropping #dawScroll { outline: 4px dashed var(--teal); outline-offset: -6px; }
   @media (max-width: 700px) { #dawBody { grid-template-columns: 1fr; grid-template-rows: 180px minmax(0, 1fr); } #dawPool { border-right: 0; border-bottom: 2px solid var(--line); } #dawInspect { grid-template-columns: 1fr; } }
 
+  /* files */
+  #fileGrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 14px; padding: 16px 20px 24px 16px; }
+  .fcard { background: var(--panel); border: 2px solid var(--line); border-radius: 6px; box-shadow: 4px 4px 0 var(--shadow); overflow: hidden; display: flex; flex-direction: column; }
+  .fcard .thumb { height: 110px; display: grid; place-items: center; background: var(--panel2); border: 0; border-bottom: 2px solid var(--line); border-radius: 0; box-shadow: none; padding: 0; width: 100%; font: 700 20px var(--mono); letter-spacing: .1em; overflow: hidden; }
+  .fcard .thumb:hover { transform: none; box-shadow: none; background: var(--tint); }
+  .fcard .thumb img { width: 100%; height: 100%; object-fit: cover; }
+  .fcard .info { padding: 6px 8px; font-size: 12px; }
+  .fcard .info b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
+  .fcard .info small { color: var(--dim); }
+  .fcard .acts { display: flex; gap: 6px; padding: 0 8px 8px; }
+  .fcard .acts button { flex: 1; padding: 2px 6px; font-size: 12px; box-shadow: 2px 2px 0 var(--shadow); }
+  #filesView.dropping #fileGrid, aside.dropping #log { outline: 4px dashed var(--teal); outline-offset: -6px; }
+  #fileDlg { width: min(1000px, 96vw); max-height: 92vh; padding: 14px; }
+  #fileDlg[open] { display: flex; flex-direction: column; }
+  #fileDlg .fhead { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+  #fileDlg .fhead h3 { margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #fileBody { flex: 1; min-height: 120px; overflow: auto; display: grid; place-items: center; background: var(--panel2); border: 2px solid var(--line); border-radius: 4px; }
+  #fileBody img, #fileBody video { max-width: 100%; max-height: 74vh; display: block; }
+  #fileBody iframe { width: 100%; height: 74vh; border: 0; background: #fff; }
+  #fileBody pre { margin: 0; padding: 12px; width: 100%; align-self: start; font: 12.5px/1.5 var(--mono); white-space: pre; overflow: auto; }
+  #fileBody .nopre { padding: 30px; color: var(--dim); text-align: center; }
+  .chatImg { display: block; max-width: 100%; max-height: 180px; margin: 6px 0 4px; border: 2px solid var(--line); border-radius: 4px; cursor: zoom-in; }
+  .msg .attach { display: inline-block; margin-top: 4px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+  /* news */
+  #newsTabs { display: flex; gap: 6px; flex-wrap: wrap; }
+  #newsTabs button { padding: 4px 10px; font-size: 12px; box-shadow: 2px 2px 0 var(--shadow); }
+  #newsBody { padding: 14px 20px 28px 16px; max-width: 980px; }
+  .nitem { background: var(--panel); border: 2px solid var(--line); border-radius: 6px; padding: 10px 12px; margin-bottom: 12px; box-shadow: 4px 4px 0 var(--shadow); }
+  .nitem h4 { margin: 0 0 4px; font-size: 15px; line-height: 1.3; }
+  .nitem h4 a { text-decoration: none; }
+  .nitem h4 a:hover { text-decoration: underline; }
+  .nitem .meta { font-size: 11px; color: var(--dim); text-transform: uppercase; letter-spacing: .08em; }
+  .nitem p { margin: 6px 0 0; }
+  .nitem .tag { display: inline-block; font: 700 10px var(--mono); letter-spacing: .1em; text-transform: uppercase; background: var(--accent); color: var(--onaccent); border: 2px solid var(--line); border-radius: 4px; padding: 0 6px; margin-right: 8px; }
+  .nitem .eli5 { background: var(--tint); border: 2px dashed var(--line); border-radius: 4px; padding: 6px 10px; margin-top: 8px; }
+  .nitem .eli5 b { font-size: 11px; letter-spacing: .12em; }
+  .nitem .acts { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 8px; font-size: 12px; }
+  .nitem .acts button { padding: 2px 8px; font-size: 12px; box-shadow: 2px 2px 0 var(--shadow); }
+  #newsBody h3 { margin: 18px 0 10px; font-size: 11px; font-weight: 700; letter-spacing: .18em; text-transform: uppercase; border-bottom: 2px solid var(--line); padding-bottom: 4px; }
+  .ngrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 12px; }
+  .ngame { display: block; background: var(--panel); border: 2px solid var(--line); border-radius: 6px; overflow: hidden; box-shadow: 3px 3px 0 var(--shadow); text-decoration: none; }
+  .ngame img { display: block; width: 100%; aspect-ratio: 460 / 215; object-fit: cover; background: var(--panel2); border-bottom: 2px solid var(--line); }
+  .ngame span { display: block; padding: 5px 8px; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ngame small { display: block; padding: 0 8px 6px; color: var(--dim); }
+
   /* sticky notes */
   #notesView { display: flex; flex-direction: column; overflow: hidden; }
   #noteBoard { flex: 1; overflow: auto; }
@@ -434,6 +480,8 @@
     <button class="navItem" data-view="cal"><span class="name">Calendar</span></button>
     <button class="navItem" data-view="sprint"><span class="name">Sprints</span></button>
     <button class="navItem" data-view="notes"><span class="name">Sticky notes</span></button>
+    <button class="navItem" data-view="files"><span class="name">Files</span></button>
+    <button class="navItem" data-view="news"><span class="name">News</span></button>
   </nav>
 
   <main>
@@ -555,6 +603,28 @@
       </div>
     </div>
 
+    <div id="filesView" class="view" data-name="files" hidden>
+      <div class="toolbar">
+        <h2>Files</h2>
+        <button id="fileAdd" class="on" type="button">Add files</button>
+        <input id="fileIn" type="file" multiple hidden>
+        <span class="spacer"></span>
+        <span class="hint">Drop files anywhere on this page. Up to 5 MB each. Everyone in the lobby gets them.</span>
+      </div>
+      <div id="fileGrid"></div>
+    </div>
+
+    <div id="newsView" class="view" data-name="news" hidden>
+      <div class="toolbar">
+        <h2>News</h2>
+        <span id="newsTabs" role="tablist"></span>
+        <span class="spacer"></span>
+        <span class="hint" id="newsStatus"></span>
+        <button id="newsRefresh" type="button">Refresh</button>
+      </div>
+      <div id="newsBody"></div>
+    </div>
+
     <div id="notesView" class="view" data-name="notes" hidden>
       <div class="toolbar">
         <h2>Sticky notes</h2>
@@ -583,7 +653,7 @@
       <button type="button" data-react="🔥" aria-label="Fire">🔥</button>
       <button type="button" data-react="💀" aria-label="Skull">💀</button>
     </div>
-    <textarea id="chatIn" placeholder="Message… wrap code in ``` for a code block. Enter sends, Shift+Enter = new line."></textarea>
+    <textarea id="chatIn" placeholder="Message… wrap code in ``` for a code block. Enter sends, Shift+Enter = new line. Drop or paste a file to share it."></textarea>
   </aside>
 
   <footer>
@@ -630,13 +700,17 @@
 </div>
 
 <dialog id="dlg"><form id="dlgForm" method="dialog"></form></dialog>
+<dialog id="fileDlg">
+  <div class="fhead"><h3 id="fileTitle"></h3><span class="spacer"></span><button id="fileDl" class="on" type="button">Download</button><button id="fileClose" type="button">Close</button></div>
+  <div id="fileBody"></div>
+</dialog>
 
 <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <script>
 "use strict";
 const $ = id => document.getElementById(id);
 const PREFIX = "fufcord-v1-";
-const VERSION = "2.9.1";
+const VERSION = "2.10.0";
 const APK_DOWNLOAD = "https://github.com/cjdanoy/Fufcord/releases/download/android/Fufcord.apk";
 const APP_DOWNLOAD = "https://github.com/cjdanoy/Fufcord/releases/latest/download/Fufcord-Setup.exe";   // keep in step with version.json
 
@@ -666,7 +740,7 @@ let lastIn = null, lastOut = null;
    When you two connect, both sides swap everything and keep whichever
    copy of each item was edited last. No server holds any of it.
    ===================================================================== */
-const TYPES = ["channel", "msg", "event", "sprint", "task", "note", "aclip", "areg", "aset"];
+const TYPES = ["channel", "msg", "event", "sprint", "task", "note", "aclip", "areg", "aset", "file"];
 const DAW_LEN = 120, DAW_TRACKS = 4;                 // mini DAW: seconds of timeline, number of tracks
 const orDef = (v, d, lo, hi) => (v == null || !isFinite(+v)) ? d : Math.max(lo, Math.min(hi, +v));
 const STATUSES = [["backlog", "Backlog"], ["todo", "To do"], ["doing", "Doing"], ["done", "Done"]];
@@ -685,7 +759,8 @@ function clean(r) {
   if (r.del) { o.del = true; return o; }
   switch (r.type) {
     case "channel": o.name = str(r.name, 24); break;
-    case "msg": o.ch = str(r.ch, 64); o.who = str(r.who, 24); o.text = str(r.text, 20000); o.ts = num(r.ts, 0, 9e15); break;
+    case "msg": o.ch = str(r.ch, 64); o.who = str(r.who, 24); o.text = str(r.text, 20000); o.ts = num(r.ts, 0, 9e15); if (r.file) o.file = str(r.file, 64); break;
+    case "file": o.name = str(r.name, 120); o.mime = str(r.mime, 80); o.size = num(r.size, 0, 1e9); o.who = str(r.who, 24); o.ts = num(r.ts, 0, 9e15); break;
     case "event": o.date = str(r.date, 10); o.time = str(r.time, 5); o.title = str(r.title, 120); o.notes = str(r.notes, 2000); break;
     case "sprint": o.name = str(r.name, 60); o.start = str(r.start, 10); o.end = str(r.end, 10); o.goal = str(r.goal, 500); break;
     case "task":
@@ -762,8 +837,14 @@ function changed(it, mine) {
     if (it.type === "aclip" && !it.del && !mine) setTimeout(requestMissingBlobs, 3000);   // the audio normally arrives right behind it
     renderDaw();
   }
+  else if (it.type === "file") {
+    if (it.del) dropBlob(it.id);
+    else if (!mine) setTimeout(requestMissingBlobs, 3000);
+    renderFiles();
+    if (all("msg").some(m => m.ch === curCh && m.file === it.id)) renderChat();
+  }
 }
-function renderAll() { renderNav(); renderChat(); renderCal(); renderSprints(); renderNotes(); renderDaw(); }
+function renderAll() { renderNav(); renderChat(); renderCal(); renderSprints(); renderNotes(); renderDaw(); renderFiles(); }
 
 /* ---------- generic pop-up form ---------- */
 function openForm(title, fields, onSave, onDelete) {
@@ -810,6 +891,7 @@ function setView(name) {
   curView = name;
   document.querySelectorAll(".view").forEach(v => v.hidden = v.dataset.name !== name);
   if (name === "screen") $("liveTag").hidden = true;
+  if (name === "news") loadNews(false);
   renderNav();
 }
 function hasUnread(chId) {
@@ -865,17 +947,33 @@ function whenText(ts) {
   const d = new Date(ts), t = d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
   return ymd(d) === ymd(new Date()) ? t : d.toLocaleDateString([], { month: "short", day: "numeric" }) + " " + t;
 }
+function safeUrl(u) { return typeof u === "string" && /^https?:\/\/[^\s<>"']+$/i.test(u) ? u : ""; }
+function linkify(parent, text) {          // plain text, except web addresses become links that open in the browser
+  text.split(/(https?:\/\/[^\s<>"']+)/g).forEach((bit, i) => {
+    if (i % 2 && safeUrl(bit)) parent.appendChild(el("a", { href: bit, target: "_blank", rel: "noopener noreferrer", text: bit }));
+    else if (bit) parent.appendChild(document.createTextNode(bit));
+  });
+}
 function appendMsg(m) {
   const d = el("div", { class: "msg" + (m.who === myName ? " me" : "") },
     el("span", { class: "who", text: m.who || "?" }), el("span", { class: "when", text: whenText(m.ts) }));
   m.text.split("```").forEach((part, i) => {
-    if (i % 2 === 0) { if (part) d.appendChild(document.createTextNode(i ? part.replace(/^\n/, "") : part)); return; }
+    if (i % 2 === 0) { if (part) linkify(d, i ? part.replace(/^\n/, "") : part); return; }
     const code = part.replace(/^[a-zA-Z0-9+#-]*\n/, "").replace(/\n$/, "");
     const btn = el("button", { type: "button", text: "Copy", onclick: () => {
       navigator.clipboard.writeText(code).then(() => { btn.textContent = "Copied"; setTimeout(() => btn.textContent = "Copy", 1200); }).catch(() => {});
     } });
     d.appendChild(el("div", { class: "code" }, el("pre", { text: code }), btn));
   });
+  if (m.file) {                         // a file dropped into chat
+    const f = db[m.file];
+    if (!f || f.del || f.type !== "file") d.appendChild(el("span", { class: "when", text: "(file removed)" }));
+    else {
+      const have = blobs.has(f.id);
+      if (have && fileKind(f) === "image") d.appendChild(el("img", { class: "chatImg", src: blobs.get(f.id), alt: f.name, title: "Click to open", onclick: () => openFile(f.id) }));
+      d.appendChild(el("button", { type: "button", class: "small attach", text: "📎 " + f.name + " · " + fmtSize(f.size) + (have ? "" : " · fetching…"), onclick: () => openFile(f.id) }));
+    }
+  }
   $("log").appendChild(d);
   $("log").scrollTop = $("log").scrollHeight;
 }
@@ -1639,7 +1737,9 @@ const DAW_PPS = 50, DAW_ROW = 64, DAW_SNAP = 0.05, BLOB_MAX_CHARS = 2100000, POO
 const REG_COLORS = ["#f6d776", "#f2aeb4", "#a9d3ee", "#9fdcc4", "#c9b8e8"];
 const blobs = new Map();               // clip id -> audio as a data: URL
 const bufs = new Map(), rbufs = new Map(), peaks = new Map();   // decoded audio, reversed copies, waveform outlines
-const okBlob = d => typeof d === "string" && d.length < BLOB_MAX_CHARS && /^data:audio\/[\w.+-]+[;,]/.test(d);
+const FILE_MAX_BYTES = 5 * 1024 * 1024, FILE_MAX_CHARS = 7200000;
+const okAudio = d => typeof d === "string" && d.length < BLOB_MAX_CHARS && /^data:audio\/[\w.+-]+[;,]/.test(d);   // a clip for the DAW pool
+const okBlob = d => typeof d === "string" && d.length < FILE_MAX_CHARS && /^data:[\w.+\/-]*[;,]/.test(d);          // anything the lobby passes around
 let idb = null, dawSelId = "", dawPos = 0, dawLive = null, dawRecState = null;
 
 function idbOpen() {
@@ -1668,8 +1768,8 @@ function idbLoadRoom() {
 function keepBlob(id, data) { blobs.set(id, data); idbPut(id, data); }
 function dropBlob(id) { blobs.delete(id); bufs.delete(id); rbufs.delete(id); peaks.delete(id); idbDel(id); }
 function requestMissingBlobs() {
-  const ids = all("aclip").filter(c => !blobs.has(c.id)).map(c => c.id);
-  if (ids.length) broadcast({ t: "blobwant", ids: ids.slice(0, POOL_MAX) });
+  const ids = all("aclip").concat(all("file")).filter(c => !blobs.has(c.id)).map(c => c.id);
+  if (ids.length) broadcast({ t: "blobwant", ids: ids.slice(0, 60) });
 }
 function dawSet() { const s = db["daw-settings"]; return clean(Object.assign({ id: "daw-settings", type: "aset", u: 1 }, s && !s.del ? s : {})); }
 
@@ -1705,7 +1805,7 @@ function getPeaks(id) {
 
 /* --- getting audio in --- */
 async function addAudioClip(name, data) {
-  if (!okBlob(data)) { sys("\"" + name + "\" is too big for the shared pool (about 1.5 MB max). Trim it or export it as MP3 first."); return null; }
+  if (!okAudio(data)) { sys("\"" + name + "\" is too big for the shared pool (about 1.5 MB max). Trim it or export it as MP3 first."); return null; }
   if (all("aclip").length >= POOL_MAX) { sys("The shared clip pool is full (" + POOL_MAX + "). Delete a few first."); return null; }
   const id = uid();
   blobs.set(id, data);
@@ -2023,6 +2123,212 @@ document.addEventListener("keydown", ev => {
 });
 
 /* =====================================================================
+   Files: drop anything in (5 MB each), everyone in the lobby gets it, and
+   it previews in place. Files travel and are stored the same way DAW clips are.
+   Previews never run a file as a web page: images, sound, video and PDFs go to
+   the browser's own viewers, everything text-like is shown as plain text.
+   ===================================================================== */
+const TEXT_EXT = /\.(txt|md|markdown|json|js|mjs|cjs|ts|tsx|jsx|py|cs|c|h|cpp|hpp|java|kt|rs|go|rb|php|lua|gd|gdshader|tscn|tres|godot|shader|glsl|hlsl|css|scss|html?|xml|ya?ml|toml|ini|cfg|conf|csv|tsv|log|sh|bat|ps1|sql|svelte|vue|gitignore|env)$/i;
+const fmtSize = n => n >= 1048576 ? (n / 1048576).toFixed(1) + " MB" : n >= 1024 ? Math.round(n / 1024) + " KB" : n + " B";
+function fileKind(f) {
+  const m = (f.mime || "").toLowerCase(), n = f.name || "";
+  if (m.startsWith("image/") || /\.(png|jpe?g|gif|webp|bmp|svg|avif)$/i.test(n)) return "image";
+  if (m.startsWith("audio/") || /\.(mp3|wav|ogg|m4a|flac|opus)$/i.test(n)) return "audio";
+  if (m.startsWith("video/") || /\.(mp4|webm|mov|mkv)$/i.test(n)) return "video";
+  if (m === "application/pdf" || /\.pdf$/i.test(n)) return "pdf";
+  if (m.startsWith("text/") || m === "application/json" || TEXT_EXT.test(n)) return "text";
+  return "other";
+}
+async function shareFile(file) {        // -> file id, or "" if it couldn't be shared
+  if (file.size > FILE_MAX_BYTES) { sys("\"" + file.name + "\" is " + fmtSize(file.size) + ". Files can be up to 5 MB each for now."); return ""; }
+  const data = await readFileAsDataUrl(file);
+  if (!okBlob(data)) { sys("Couldn't read \"" + file.name + "\"."); return ""; }
+  const id = uid();
+  keepBlob(id, data);
+  put({ id, type: "file", name: String(file.name || "file").slice(0, 120), mime: String(file.type || "").slice(0, 80), size: file.size, who: myName, ts: Date.now() });
+  broadcast({ t: "blob", id, data });
+  return id;
+}
+async function shareFiles(list, toChat) {
+  for (const f of Array.from(list || [])) {
+    const id = await shareFile(f);
+    if (id && toChat) put({ id: uid(), type: "msg", ch: curCh, who: myName, text: "", file: id, ts: Date.now() });
+  }
+}
+function renderFiles() {
+  if (!dbKey) return;
+  const grid = $("fileGrid");
+  grid.textContent = "";
+  const fs = all("file").sort((a, b) => b.ts - a.ts);
+  if (!fs.length) { grid.appendChild(el("p", { class: "hint", text: "Nothing here yet. Drop a file on this page, or drop or paste one into chat." })); return; }
+  fs.forEach(f => {
+    const have = blobs.has(f.id), kind = fileKind(f);
+    const thumb = el("button", { type: "button", class: "thumb", title: "Open " + f.name, "aria-label": "Open " + f.name, onclick: () => openFile(f.id) });
+    if (have && kind === "image") thumb.appendChild(el("img", { src: blobs.get(f.id), alt: "" }));
+    else thumb.textContent = have ? ((f.name.split(".").pop() || kind).slice(0, 5).toUpperCase()) : "…";
+    grid.appendChild(el("div", { class: "fcard" }, thumb,
+      el("div", { class: "info" }, el("b", { text: f.name, title: f.name }), el("small", { text: (f.who || "?") + " · " + fmtSize(f.size) + " · " + whenText(f.ts) + (have ? "" : " · fetching…") })),
+      el("div", { class: "acts" },
+        el("button", { type: "button", text: "Download", disabled: !have, onclick: () => downloadFile(f.id) }),
+        el("button", { type: "button", text: "✕", title: "Delete for everyone", "aria-label": "Delete " + f.name, onclick: () => remove(f.id) }))));
+  });
+}
+async function fileBytes(id) { const d = blobs.get(id); return d ? (await fetch(d)).arrayBuffer() : null; }
+async function downloadFile(id) {
+  const f = db[id], buf = await fileBytes(id);
+  if (!f || !buf) return;
+  const a = el("a", { href: URL.createObjectURL(new Blob([buf], { type: "application/octet-stream" })), download: f.name });
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+}
+let fileUrl = "", fileOpenId = "";
+function closeFile() {
+  $("fileBody").textContent = "";       // also stops any audio or video that was playing
+  if (fileUrl) { URL.revokeObjectURL(fileUrl); fileUrl = ""; }
+  fileOpenId = "";
+  if ($("fileDlg").open) $("fileDlg").close();
+}
+async function openFile(id) {
+  const f = db[id];
+  if (!f || f.del || f.type !== "file") return;
+  closeFile();
+  fileOpenId = id;
+  $("fileTitle").textContent = f.name;
+  const body = $("fileBody"), kind = fileKind(f), data = blobs.get(id);
+  $("fileDl").disabled = !data;
+  $("fileDlg").showModal();
+  if (!data) { body.appendChild(el("div", { class: "nopre", text: "Still fetching this file from the others. It'll open once someone who has it is online." })); requestMissingBlobs(); return; }
+  if (kind === "image") body.appendChild(el("img", { src: data, alt: f.name }));
+  else if (kind === "audio") body.appendChild(el("audio", { src: data, controls: true }));
+  else if (kind === "video") body.appendChild(el("video", { src: data, controls: true }));
+  else if (kind === "pdf") {
+    const buf = await fileBytes(id);
+    if (fileOpenId !== id) return;
+    fileUrl = URL.createObjectURL(new Blob([buf], { type: "application/pdf" }));   // typed by us, whatever the sender claimed
+    body.appendChild(el("iframe", { src: fileUrl, title: f.name }));
+  } else if (kind === "text") {
+    const buf = await fileBytes(id);
+    if (fileOpenId !== id) return;
+    let text = new TextDecoder("utf-8", { fatal: false }).decode(buf.slice(0, 300000));
+    if (buf.byteLength > 300000) text += "\n\n… (showing the first 300 KB; download for the rest)";
+    body.appendChild(el("pre", { text }));
+  } else body.appendChild(el("div", { class: "nopre", text: "No preview for this kind of file. Hit Download to open it." }));
+}
+$("fileClose").addEventListener("click", closeFile);
+$("fileDlg").addEventListener("close", closeFile);
+$("fileDlg").addEventListener("click", ev => { if (ev.target === $("fileDlg")) closeFile(); });   // click the backdrop to close
+$("fileDl").addEventListener("click", () => { if (fileOpenId) downloadFile(fileOpenId); });
+$("fileAdd").addEventListener("click", () => $("fileIn").click());
+$("fileIn").addEventListener("change", () => { shareFiles($("fileIn").files, false); $("fileIn").value = ""; });
+function dropZone(node, toChat) {
+  node.addEventListener("dragover", ev => { if (hasFiles(ev)) { ev.preventDefault(); node.classList.add("dropping"); } });
+  node.addEventListener("dragleave", ev => { if (!node.contains(ev.relatedTarget)) node.classList.remove("dropping"); });
+  node.addEventListener("drop", ev => { node.classList.remove("dropping"); if (!hasFiles(ev)) return; ev.preventDefault(); shareFiles(ev.dataTransfer.files, toChat); });
+}
+dropZone($("filesView"), false);
+dropZone(document.querySelector("aside"), true);
+$("chatIn").addEventListener("paste", ev => {          // paste a screenshot straight into chat
+  const fs = ev.clipboardData && Array.from(ev.clipboardData.files || []);
+  if (!fs || !fs.length) return;
+  ev.preventDefault();
+  shareFiles(fs.map(f => f.name && f.name !== "image.png" ? f : new File([f], "screenshot-" + new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-") + ".png", { type: f.type })), true);
+});
+
+/* =====================================================================
+   News: headlines pulled every couple of hours by a job on GitHub (gaming,
+   tech, game dev, Steam), plus a short digest with a TL;DR and an
+   explain-like-I'm-five for the stories that matter. Fufcord only shows
+   headlines and teasers; every item links to the site that wrote it.
+   ===================================================================== */
+const NEWS_URL = "https://raw.githubusercontent.com/cjdanoy/Fufcord/news/news.json";
+const NEWS_TABS = [["digest", "TL;DR"], ["gaming", "Gaming"], ["releases", "Hot releases"], ["tech", "Tech"], ["dev", "Game dev"]];
+let news = null, digest = null, newsTab = "digest", newsAt = 0, newsBusy = false;
+function ago(ms) {
+  if (!ms) return "";
+  const m = Math.max(0, Math.round((Date.now() - ms) / 60000));
+  return m < 60 ? m + "m ago" : m < 1440 ? Math.round(m / 60) + "h ago" : Math.round(m / 1440) + "d ago";
+}
+async function loadNews(force) {
+  if (newsBusy) return;
+  if (!force && news && Date.now() - newsAt < 10 * 60 * 1000) { renderNews(); return; }
+  newsBusy = true;
+  $("newsStatus").textContent = "Loading…";
+  const grab = async url => {
+    try { const r = await fetch(url + "?t=" + Math.floor(Date.now() / 300000), { cache: "no-store" }); return r.ok ? await r.json() : null; }
+    catch (e) { return null; }
+  };
+  const got = await Promise.all([grab(NEWS_URL), grab("digest.json")]);
+  if (got[0] && got[0].sections) news = got[0];
+  if (got[1] && Array.isArray(got[1].stories)) digest = got[1];
+  newsAt = Date.now(); newsBusy = false;
+  renderNews();
+}
+function shareToChat(title, url) {
+  put({ id: uid(), type: "msg", ch: curCh, who: myName, text: title + "\n" + url, ts: Date.now() });
+  const ch = db[curCh];
+  sys("Shared to #" + (ch && !ch.del ? ch.name : "general") + ".");
+}
+function newsRow(it) {
+  const u = safeUrl(it.u);
+  const box = el("div", { class: "nitem" });
+  box.appendChild(el("h4", null, u ? el("a", { href: u, target: "_blank", rel: "noopener noreferrer", text: str(it.t, 200) }) : str(it.t, 200)));
+  box.appendChild(el("div", { class: "meta", text: [str(it.s, 40), ago(+it.d)].filter(Boolean).join(" · ") }));
+  if (it.b) box.appendChild(el("p", { text: str(it.b, 240) }));
+  if (u) box.appendChild(el("div", { class: "acts" }, el("button", { type: "button", text: "Share to chat", onclick: () => shareToChat(str(it.t, 200), u) })));
+  return box;
+}
+function renderNews() {
+  const tabs = $("newsTabs"), body = $("newsBody");
+  tabs.textContent = "";
+  NEWS_TABS.forEach(t => tabs.appendChild(el("button", { type: "button", role: "tab", "aria-selected": String(t[0] === newsTab), class: t[0] === newsTab ? "on" : "", text: t[1], onclick: () => { newsTab = t[0]; renderNews(); body.scrollTop = 0; $("newsView").scrollTop = 0; } })));
+  body.textContent = "";
+  $("newsStatus").textContent = news && news.updated ? "Headlines updated " + ago(+news.updated) : (newsAt ? "Couldn't load headlines" : "");
+  if (newsTab === "digest") {
+    if (!digest) { body.appendChild(el("p", { class: "hint", text: "No digest yet." })); return; }
+    body.appendChild(el("p", { class: "hint", text: "Digest for " + str(digest.date, 20) + ". " + str(digest.note, 200) }));
+    digest.stories.slice(0, 30).forEach(s => {
+      const box = el("div", { class: "nitem" });
+      box.appendChild(el("h4", null, el("span", { class: "tag", text: str(s.cat, 20) }), str(s.title, 200)));
+      box.appendChild(el("p", null, el("b", { text: "TL;DR  " }), str(s.tldr, 600)));
+      const eli = el("div", { class: "eli5", hidden: true }, el("b", { text: "ELI5  " }), str(s.eli5, 600));
+      box.appendChild(eli);
+      const acts = el("div", { class: "acts" }, el("button", { type: "button", text: "ELI5", "aria-expanded": "false", onclick: ev => { eli.hidden = !eli.hidden; ev.target.setAttribute("aria-expanded", String(!eli.hidden)); ev.target.className = eli.hidden ? "" : "on"; } }));
+      const links = (Array.isArray(s.links) ? s.links : []).filter(l => l && safeUrl(l.u)).slice(0, 4);
+      links.forEach(l => acts.appendChild(el("a", { href: l.u, target: "_blank", rel: "noopener noreferrer", text: str(l.t, 40) || "source" })));
+      if (links.length) acts.appendChild(el("button", { type: "button", text: "Share to chat", onclick: () => shareToChat(str(s.title, 200) + "\nTL;DR: " + str(s.tldr, 600), links[0].u) }));
+      box.appendChild(acts);
+      body.appendChild(box);
+    });
+    return;
+  }
+  if (!news) { body.appendChild(el("p", { class: "hint", text: "Couldn't reach the headlines right now. Hit Refresh in a bit." })); return; }
+  if (newsTab === "releases") {
+    const rel = news.releases || {};
+    [["new", "New on Steam"], ["top", "Top sellers on Steam"], ["soon", "Coming soon"]].forEach(g => {
+      const rows = (Array.isArray(rel[g[0]]) ? rel[g[0]] : []).filter(r => r && safeUrl(r.u));
+      if (!rows.length) return;
+      body.appendChild(el("h3", { text: g[1] }));
+      const grid = el("div", { class: "ngrid" });
+      rows.forEach(r => {
+        const a = el("a", { class: "ngame", href: r.u, target: "_blank", rel: "noopener noreferrer", title: str(r.t, 120) });
+        if (safeUrl(r.img)) a.appendChild(el("img", { src: r.img, alt: "", loading: "lazy" }));
+        a.appendChild(el("span", { text: str(r.t, 120) }));
+        a.appendChild(el("small", { text: [str(r.p, 12), +r.off ? "-" + Math.round(+r.off) + "%" : ""].filter(Boolean).join(" · ") || " " }));
+        grid.appendChild(a);
+      });
+      body.appendChild(grid);
+    });
+    if (!body.childElementCount) body.appendChild(el("p", { class: "hint", text: "Steam didn't answer this time." }));
+    return;
+  }
+  const rows = (news.sections && Array.isArray(news.sections[newsTab]) ? news.sections[newsTab] : []).filter(r => r && r.t);
+  if (!rows.length) body.appendChild(el("p", { class: "hint", text: "Nothing in this section right now." }));
+  rows.slice(0, 40).forEach(r => body.appendChild(newsRow(r)));
+}
+$("newsRefresh").addEventListener("click", () => loadNews(true));
+setInterval(() => { if (curView === "news" && !$("app").hidden && !document.hidden) loadNews(false); }, 15 * 60 * 1000);
+
+/* =====================================================================
    Connection
    ===================================================================== */
 function setStatus(t, ok) { $("status").textContent = t; $("status").className = ok ? "ok" : ""; }
@@ -2302,10 +2608,13 @@ function onData(l, d) {
   else if (d.t === "react") { if (REACTS.includes(d.emoji)) floatUp(d.emoji); }
   else if (d.t === "clip") { if (Date.now() - lastSfx > 250) { lastSfx = Date.now(); playData(d.data); } }
   else if (d.t === "blob") {             // the audio for a shared clip
-    if (typeof d.id === "string" && /^[\w-]{1,64}$/.test(d.id) && okBlob(d.data) && !blobs.has(d.id) && blobs.size < POOL_MAX * 2) { keepBlob(d.id, d.data); renderDaw(); }
+    if (typeof d.id === "string" && /^[\w-]{1,64}$/.test(d.id) && okBlob(d.data) && !blobs.has(d.id) && blobs.size < 600) {
+      keepBlob(d.id, d.data); renderDaw(); renderFiles();
+      if (all("msg").some(m => m.ch === curCh && m.file === d.id)) renderChat();
+    }
   }
   else if (d.t === "blobwant") {         // they're missing some clip audio that we have
-    if (Array.isArray(d.ids)) d.ids.slice(0, POOL_MAX).forEach((id, i) => {
+    if (Array.isArray(d.ids)) d.ids.slice(0, 60).forEach((id, i) => {
       const data = typeof id === "string" && blobs.get(id);
       if (data) setTimeout(() => { try { if (l.conn && l.conn.open) l.conn.send({ t: "blob", id, data }); } catch (e) {} }, i * 200);
     });
@@ -2454,6 +2763,7 @@ async function startSysAudio() {       // resolves to an audio track, or throws 
     node.connect(dest);
     if (ctx.state === "suspended") await ctx.resume();
     sysAudio = { ctx, node };
+    if (info.mode !== 2) sys("Computer sound is on. The others hear your PC, minus Fufcord's own audio.");
     if (info.mode === 2) sys("Sharing computer sound in compatibility mode. This Windows version can't leave Fufcord's own audio out, so the others may hear themselves a little.");
     return dest.stream.getAudioTracks()[0];
   } catch (e) {
