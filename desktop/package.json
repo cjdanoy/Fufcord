@@ -1,0 +1,25 @@
+{
+  "name": "fufcord",
+  "version": "2.1.0",
+  "description": "Fufcord desktop app: two-person voice, sharp screen share and a tiny studio workspace.",
+  "author": "cjdanoy",
+  "license": "UNLICENSED",
+  "private": true,
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --win --x64 --publish never"
+  },
+  "devDependencies": {
+    "electron": ">=33.0.0",
+    "electron-builder": "^25.1.8"
+  },
+  "build": {
+    "appId": "com.cjdanoy.fufcord",
+    "productName": "Fufcord",
+    "files": ["main.js", "preload.js", "picker.html", "picker-preload.js", "offline.html", "icon.png"],
+    "win": { "target": ["nsis", "portable"], "icon": "icon.png" },
+    "nsis": { "oneClick": true, "perMachine": false, "artifactName": "Fufcord-Setup.exe", "shortcutName": "Fufcord" },
+    "portable": { "artifactName": "Fufcord-Portable.exe" }
+  }
+}

@@ -1,0 +1,152 @@
+// Fufcord desktop shell.
+// Loads the live app (so both of you are always on the same version, and it
+// updates itself), and adds the things a browser tab can't do: a real
+// always-on-top window, its own screen picker with system audio, a global
+// mute hotkey, and taskbar flashing.
+const { app, BrowserWindow, session, desktopCapturer, ipcMain, shell, globalShortcut, Menu } = require('electron');
+const path = require('path');
+
+const APP_URL = 'https://cjdanoy.github.io/Fufcord/';
+const MUTE_KEY = 'CommandOrControl+Shift+M';
+const ALLOWED = ['media', 'display-capture', 'notifications', 'fullscreen', 'speaker-selection',
+  'clipboard-sanitized-write', 'window-management', 'pointerLock'];
+
+let win = null;
+let picker = null;
+let pickerSources = [];
+let pickerResolve = null;
+
+const isOurs = url => typeof url === 'string' && url.startsWith(APP_URL);
+const isLocal = url => typeof url === 'string' && url.startsWith('file:');
+
+app.setAppUserModelId('com.cjdanoy.fufcord');
+app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
+
+if (!app.requestSingleInstanceLock()) {
+  app.quit();
+} else {
+  app.on('second-instance', () => {
+    if (!win) return;
+    if (win.isMinimized()) win.restore();
+    win.show(); win.focus();
+  });
+  app.whenReady().then(start);
+}
+
+function start() {
+  Menu.setApplicationMenu(null);
+  const ses = session.defaultSession;
+
+  // Only our own page gets mic / screen / notifications.
+  ses.setPermissionRequestHandler((wc, permission, cb, details) => {
+    const url = (details && details.requestingUrl) || wc.getURL();
+    cb(isOurs(url) && ALLOWED.includes(permission));
+  });
+  ses.setPermissionCheckHandler((wc, permission, origin) => {
+    return ALLOWED.includes(permission) && typeof origin === 'string' && APP_URL.startsWith(origin.replace(/\/$/, ''));
+  });
+
+  // Electron has no built-in "choose what to share" dialog, so we show our own.
+  ses.setDisplayMediaRequestHandler((request, callback) => {
+    if (!request.frame || !isOurs(request.frame.url)) { callback(null); return; }
+    pickSource().then(choice => {
+      if (!choice) { callback(null); return; }
+      const streams = { video: choice.source };
+      if (choice.audio && request.audioRequested && process.platform === 'win32') streams.audio = 'loopback';
+      try { callback(streams); } catch (e) { /* page went away while picking */ }
+    }).catch(() => { try { callback(null); } catch (e) {} });
+  });
+
+  createWindow();
+  try { globalShortcut.register(MUTE_KEY, () => { if (win) win.webContents.send('fuf:muteHotkey'); }); } catch (e) {}
+}
+
+function createWindow() {
+  win = new BrowserWindow({
+    width: 1440, height: 900, minWidth: 420, minHeight: 300,
+    backgroundColor: '#f2e8cf', show: false, title: 'Fufcord',
+    icon: path.join(__dirname, 'icon.png'),
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.js'),
+      contextIsolation: true, nodeIntegration: false, sandbox: true,
+      backgroundThrottling: false   // keep the call and stream smooth when another app is in front
+    }
+  });
+  win.once('ready-to-show', () => win.show());
+  win.on('focus', () => win.flashFrame(false));
+  win.on('closed', () => { win = null; if (picker) picker.close(); });
+
+  const wc = win.webContents;
+  // Links to anywhere else open in the normal browser, never inside the app.
+  wc.setWindowOpenHandler(({ url }) => {
+    if (/^https?:\/\//i.test(url)) shell.openExternal(url);
+    return { action: 'deny' };
+  });
+  wc.on('will-navigate', (ev, url) => {
+    if (isOurs(url) || isLocal(url)) return;
+    ev.preventDefault();
+    if (/^https?:\/\//i.test(url)) shell.openExternal(url);
+  });
+  wc.on('did-fail-load', (ev, code, desc, url, isMainFrame) => {
+    if (isMainFrame && code !== -3) win.loadFile(path.join(__dirname, 'offline.html'));
+  });
+  // F5 = reload, Ctrl+Shift+I = dev tools (handy when something's busted).
+  wc.on('before-input-event', (ev, input) => {
+    if (input.type !== 'keyDown') return;
+    if (input.key === 'F5') { ev.preventDefault(); win.loadURL(APP_URL); }
+    else if (input.control && input.shift && input.key.toLowerCase() === 'i') { ev.preventDefault(); wc.toggleDevTools(); }
+  });
+  win.loadURL(APP_URL);
+}
+
+// ---- messages from the app page ----
+const fromApp = ev => win && ev.sender === win.webContents && (isOurs(ev.senderFrame && ev.senderFrame.url) || isLocal(ev.senderFrame && ev.senderFrame.url));
+
+ipcMain.handle('fuf:onTop', (ev, on) => {
+  if (!fromApp(ev)) return false;
+  win.setAlwaysOnTop(!!on, 'screen-saver');
+  win.setVisibleOnAllWorkspaces(!!on, { visibleOnFullScreen: true });
+  return win.isAlwaysOnTop();
+});
+ipcMain.handle('fuf:info', ev => fromApp(ev) ? { version: app.getVersion(), electron: process.versions.electron, chrome: process.versions.chrome, muteKey: 'Ctrl+Shift+M' } : null);
+ipcMain.on('fuf:flash', ev => { if (fromApp(ev) && !win.isFocused()) win.flashFrame(true); });
+ipcMain.on('fuf:retry', ev => { if (win && ev.sender === win.webContents) win.loadURL(APP_URL); });
+
+// ---- screen / window picker ----
+function pickSource() {
+  return desktopCapturer.getSources({ types: ['screen', 'window'], thumbnailSize: { width: 320, height: 200 } }).then(sources => {
+    if (!win) return null;
+    pickerSources = sources.filter(s => s.name !== 'Fufcord - choose what to share');
+    return new Promise(resolve => {
+      pickerResolve = resolve;
+      if (picker) { picker.close(); }
+      picker = new BrowserWindow({
+        parent: win, modal: true, width: 820, height: 620, minWidth: 520, minHeight: 400,
+        backgroundColor: '#f2e8cf', title: 'Fufcord - choose what to share', autoHideMenuBar: true,
+        webPreferences: { preload: path.join(__dirname, 'picker-preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true }
+      });
+      const mine = picker;
+      mine.on('closed', () => {
+        if (picker === mine) picker = null;
+        if (pickerResolve === resolve) { pickerResolve = null; resolve(null); }
+      });
+      mine.loadFile(path.join(__dirname, 'picker.html'));
+    });
+  });
+}
+const fromPicker = ev => picker && ev.sender === picker.webContents;
+ipcMain.handle('picker:sources', ev => fromPicker(ev) ? pickerSources.map(s => ({
+  id: s.id, name: s.name, isScreen: s.id.startsWith('screen:'), thumb: s.thumbnail.isEmpty() ? '' : s.thumbnail.toDataURL()
+})) : []);
+ipcMain.on('picker:choose', (ev, id, audio) => {
+  if (!fromPicker(ev)) return;
+  const source = pickerSources.find(s => s.id === id);
+  const resolve = pickerResolve;
+  pickerResolve = null;
+  if (resolve) resolve(source ? { source, audio: !!audio } : null);
+  if (picker) picker.close();
+});
+ipcMain.on('picker:cancel', ev => { if (fromPicker(ev) && picker) picker.close(); });
+
+app.on('will-quit', () => globalShortcut.unregisterAll());
+app.on('window-all-closed', () => app.quit());

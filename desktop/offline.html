@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>Fufcord</title>
+<style>
+  body { margin: 0; height: 100vh; display: grid; place-items: center; background: #f2e8cf; color: #1b1730; font: 15px/1.5 "Century Gothic", "Futura", "Trebuchet MS", system-ui, sans-serif; text-align: center; }
+  h1 { font-size: 18px; letter-spacing: .14em; text-transform: uppercase; margin: 0 0 8px; }
+  button { font: inherit; color: inherit; cursor: pointer; margin-top: 16px; background: #f0b64a; border: 2px solid #1b1730; border-radius: 6px; padding: 8px 18px; box-shadow: 4px 4px 0 #1b1730; }
+</style>
+</head>
+<body>
+<div>
+  <h1>Can't reach Fufcord</h1>
+  <div>Looks like you're offline, or GitHub is having a moment.</div>
+  <button id="retry">Try again</button>
+</div>
+<script>document.getElementById("retry").addEventListener("click", () => window.fufDesktop.retry());</script>
+</body>
+</html>

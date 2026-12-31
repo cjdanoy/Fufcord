@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>Fufcord - choose what to share</title>
+<style>
+  :root { --paper: #f2e8cf; --paper2: #e8dbb8; --ink: #1b1730; --sun: #f0b64a; --teal: #3fa9a5; --dim: #6b6480; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--paper); color: var(--ink); font: 14px/1.4 "Century Gothic", "Futura", "Trebuchet MS", system-ui, sans-serif; display: flex; flex-direction: column; height: 100vh; }
+  header { padding: 14px 18px 10px; border-bottom: 2px solid var(--ink); background: var(--paper2); }
+  h1 { margin: 0; font-size: 15px; letter-spacing: .14em; text-transform: uppercase; }
+  main { flex: 1; overflow-y: auto; padding: 14px 18px; }
+  h2 { margin: 6px 0 10px; font-size: 11px; letter-spacing: .16em; text-transform: uppercase; color: var(--dim); }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 14px; margin-bottom: 18px; }
+  button { font: inherit; color: inherit; cursor: pointer; }
+  .src { background: var(--paper); border: 2px solid var(--ink); border-radius: 6px; padding: 8px; text-align: left; box-shadow: 4px 4px 0 var(--ink); }
+  .src:hover, .src:focus-visible { background: var(--sun); outline: none; transform: translate(-1px, -1px); box-shadow: 5px 5px 0 var(--ink); }
+  .src img, .src .blank { display: block; width: 100%; aspect-ratio: 16 / 10; object-fit: contain; background: var(--ink); border: 2px solid var(--ink); border-radius: 3px; }
+  .src span { display: block; margin-top: 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  footer { display: flex; align-items: center; gap: 12px; padding: 12px 18px; border-top: 2px solid var(--ink); background: var(--paper2); }
+  footer label { display: flex; align-items: center; gap: 8px; }
+  footer .spacer { flex: 1; }
+  .btn { background: var(--paper); border: 2px solid var(--ink); border-radius: 6px; padding: 7px 14px; box-shadow: 3px 3px 0 var(--ink); }
+  input[type=checkbox] { width: 16px; height: 16px; accent-color: var(--teal); }
+</style>
+</head>
+<body>
+<header><h1>Choose what to share</h1></header>
+<main>
+  <h2>Whole screens</h2><div class="grid" id="screens"></div>
+  <h2>Windows</h2><div class="grid" id="windows"></div>
+</main>
+<footer>
+  <label><input type="checkbox" id="audio" checked> Share computer sound too</label>
+  <span class="spacer"></span>
+  <button class="btn" id="cancel">Cancel</button>
+</footer>
+<script>
+"use strict";
+document.getElementById("cancel").addEventListener("click", () => window.picker.cancel());
+document.addEventListener("keydown", ev => { if (ev.key === "Escape") window.picker.cancel(); });
+window.picker.sources().then(list => {
+  list.forEach(s => {
+    const b = document.createElement("button");
+    b.className = "src";
+    let pic;
+    if (s.thumb) { pic = document.createElement("img"); pic.src = s.thumb; pic.alt = ""; }
+    else { pic = document.createElement("div"); pic.className = "blank"; }
+    const name = document.createElement("span");
+    name.textContent = s.name; name.title = s.name;
+    b.appendChild(pic); b.appendChild(name);
+    b.addEventListener("click", () => window.picker.choose(s.id, document.getElementById("audio").checked));
+    document.getElementById(s.isScreen ? "screens" : "windows").appendChild(b);
+  });
+  const first = document.querySelector(".src");
+  if (first) first.focus();
+});
+</script>
+</body>
+</html>
