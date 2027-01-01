@@ -813,7 +813,7 @@
     <button id="storeOpen" type="button" hidden>Open folder</button>
     <button id="storeOff" type="button" hidden>Stop using it</button>
   </div>
-  <p class="hint">Pick any folder: a drive, or a NAS share (a mapped network drive, or a path like \\raspberrypi\share in the Windows app). Pick the same folder in the browser and in the Windows app and they use one copy instead of two.</p>
+  <p class="hint" id="storeHint">Pick any folder: a drive, or a NAS share (a mapped network drive, or a path like \\raspberrypi\share in the Windows app). Pick the same folder in the browser and in the Windows app and they use one copy instead of two.</p>
   <label class="check"><input id="autoGetIn" type="checkbox"> Download shared files automatically</label>
   <p class="hint">Off: files other people share only take up space here once you open them.</p>
   <div class="row"><button id="storeWipe" class="warn" type="button" title="Removes this lobby's chat, files and drawings from this device. Other people keep theirs.">Delete this lobby from this device</button><span class="spacer"></span><button id="storeClose" class="on" type="button">Done</button></div>
@@ -828,7 +828,7 @@
 "use strict";
 const $ = id => document.getElementById(id);
 const PREFIX = "fufcord-v1-";
-const VERSION = "2.12.1";
+const VERSION = "2.13.0";
 const APK_DOWNLOAD = "https://github.com/cjdanoy/Fufcord/releases/download/android/Fufcord.apk";
 const APP_DOWNLOAD = "https://github.com/cjdanoy/Fufcord/releases/latest/download/Fufcord-Setup.exe";   // keep in step with version.json
 
@@ -2222,7 +2222,51 @@ const MIME_EXT = { "audio/webm": "webm", "audio/ogg": "ogg", "audio/wav": "wav",
    until it's back, then moves them over.
    ===================================================================== */
 const FOLDER_SLOT = "~folder~";
-const deskStore = () => window.fufDesktop && window.fufDesktop.store;
+/* The Android app reaches its folder through the phone's own folder picker. Same requests as the Windows app, answered by callback. */
+const andCbs = new Map();
+let andSeq = 0;
+window.fufStoreCb = (id, res) => { const f = andCbs.get(id); if (f) { andCbs.delete(id); f(res); } };
+function andCall(op, rel, data) {
+  return new Promise(res => {
+    const id = "s" + (++andSeq);
+    andCbs.set(id, res);
+    try { window.FufAndroid.store(id, op, rel || "", data || ""); } catch (e) { andCbs.delete(id); res(false); return; }
+    if (op !== "pick") setTimeout(() => { if (andCbs.delete(id)) res(false); }, 60000);
+  });
+}
+const bytesToB64 = async bytes => ((await bytesToData(bytes, "application/octet-stream")).split(",")[1] || "");
+const androidStore = window.FufAndroid && typeof window.FufAndroid.store === "function" ? {
+  info: () => andCall("info"), pick: () => andCall("pick"), clear: () => andCall("clear"),
+  read: async rel => {
+    const r = await andCall("read", rel);
+    if (!r || typeof r.b64 !== "string") return r === null ? null : false;
+    const b = await dataToBytes("data:application/octet-stream;base64," + r.b64);
+    return b ? { bytes: b, mtime: r.mtime } : false;
+  },
+  write: async (rel, bytes) => andCall("write", rel, await bytesToB64(bytes)),
+  stat: rel => andCall("stat", rel), list: rel => andCall("list", rel), del: rel => andCall("del", rel), delDir: name => andCall("delDir", name)
+} : null;
+const deskStore = () => (window.fufDesktop && window.fufDesktop.store) || androidStore;
+const canReveal = () => !!(window.fufDesktop && window.fufDesktop.store && window.fufDesktop.store.reveal);
+/* Saving a file out of Fufcord: a normal browser download, or straight into Download/Fufcord in the Android app. */
+async function saveOut(blob, name) {
+  const A = window.FufAndroid;
+  if (A && typeof A.saveBegin === "function") {
+    let where = "";
+    try {
+      const id = A.saveBegin(String(name)), b64 = await bytesToB64(new Uint8Array(await blob.arrayBuffer()));
+      let ok = !!id;
+      for (let i = 0; ok && i < b64.length; i += 600000) ok = A.saveChunk(id, b64.slice(i, i + 600000));
+      where = id ? A.saveEnd(id, String(name), blob.type || "application/octet-stream") : "";
+      if (!ok) where = "";
+    } catch (e) {}
+    sys(where ? "Saved to " + where : "Couldn't save \"" + name + "\" on this phone.");
+    return;
+  }
+  const a = el("a", { href: URL.createObjectURL(blob), download: name });
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+}
 const safeSeg = s => (String(s || "").normalize("NFKD").replace(/[^A-Za-z0-9._ -]+/g, "_").replace(/^[. ]+|[. ]+$/g, "") || "file");
 const fstore = {
   kind: "", label: "", root: null, base: null, down: false, why: "",
@@ -2731,9 +2775,7 @@ async function dawExport() {
   w(0, "RIFF"); dv.setUint32(4, 36 + n * 4, true); w(8, "WAVEfmt "); dv.setUint32(16, 16, true); dv.setUint16(20, 1, true); dv.setUint16(22, 2, true);
   dv.setUint32(24, rate, true); dv.setUint32(28, rate * 4, true); dv.setUint16(32, 4, true); dv.setUint16(34, 16, true); w(36, "data"); dv.setUint32(40, n * 4, true);
   for (let i = 0; i < n; i++) { dv.setInt16(44 + i * 4, Math.max(-1, Math.min(1, L[i] * k)) * 32767, true); dv.setInt16(46 + i * 4, Math.max(-1, Math.min(1, R[i] * k)) * 32767, true); }
-  const a = el("a", { href: URL.createObjectURL(new Blob([dv.buffer], { type: "audio/wav" })), download: "fufcord-jam.wav" });
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  saveOut(new Blob([dv.buffer], { type: "audio/wav" }), "fufcord-jam.wav");
   sys("Exported " + fmtDur(end + 3) + " as fufcord-jam.wav.");
   return dv.byteLength;
 }
@@ -2836,7 +2878,7 @@ function renderFiles() {
       el("div", { class: "info" }, el("b", { text: f.name, title: f.name }), el("small", { text: (f.who || "?") + " · " + fmtSize(f.size) + " · " + whenText(f.ts) + (have ? "" : blobWanted(f.id) ? " · fetching…" : " · not downloaded") })),
       el("div", { class: "acts" },
         !have && !blobWanted(f.id) ? el("button", { type: "button", text: "Get", title: "Download this file to this device", onclick: () => { wanted.add(f.id); requestMissingBlobs(); renderFiles(); } })
-          : have && fstore.kind === "desk" && fidx.has(f.id) ? el("button", { type: "button", text: "Show in folder", onclick: () => deskStore().reveal(fidx.get(f.id)) })
+          : have && canReveal() && fstore.kind === "desk" && fidx.has(f.id) ? el("button", { type: "button", text: "Show in folder", onclick: () => deskStore().reveal(fidx.get(f.id)) })
           : el("button", { type: "button", text: "Download", disabled: !have, onclick: () => downloadFile(f.id) }),
         have && !autoGet ? el("button", { type: "button", text: "Free up", title: "Remove my copy to save space. The file stays in the lobby and you can get it again.", onclick: () => { wanted.delete(f.id); dropBlob(f.id); renderFiles(); } }) : null,
         el("button", { type: "button", text: "✕", title: "Delete for everyone", "aria-label": "Delete " + f.name, onclick: () => remove(f.id) }))));
@@ -2846,9 +2888,7 @@ async function fileBytes(id) { const d = blobs.get(id); return d ? (await fetch(
 async function downloadFile(id) {
   const f = db[id], buf = await fileBytes(id);
   if (!f || !buf) return;
-  const a = el("a", { href: URL.createObjectURL(new Blob([buf], { type: "application/octet-stream" })), download: f.name });
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  saveOut(new Blob([buf], { type: /^[\w.+\/-]+$/.test(f.mime || "") ? f.mime : "application/octet-stream" }), f.name);
 }
 let fileUrl = "", fileOpenId = "";
 function closeFile() {
@@ -2905,16 +2945,18 @@ function paintStore() {
   if (!$("storeDlg").open) return;
   let bytes = 0, n = 0;
   blobs.forEach(d => { bytes += Math.round(d.length * 0.75); n++; });
-  $("storeWhere").textContent = !fstore.on ? "Kept inside this " + (window.fufDesktop ? "app" : "browser") + " on this device."
+  $("storeWhere").textContent = !fstore.on ? "Kept inside this " + (window.fufDesktop || window.FufAndroid ? "app" : "browser") + " on this device."
     : fstore.down ? "Folder: " + fstore.label + " (" + fstore.why + "). Saving on this device until it's back."
     : "Folder: " + fstore.label + " › " + sdir();
   $("storeUse").textContent = "This lobby: " + n + (n === 1 ? " file" : " files") + " (shared files, clips, whiteboard pictures), " + fmtSize(bytes) + ".";
   $("storePick").textContent = fstore.on ? "Change folder…" : "Choose a folder…";
   $("storePick").hidden = !deskStore() && !window.showDirectoryPicker;
   $("storeRetry").hidden = !(fstore.on && fstore.down);
-  $("storeOpen").hidden = !(fstore.kind === "desk" && !fstore.down);
+  $("storeOpen").hidden = !(canReveal() && fstore.kind === "desk" && !fstore.down);
   $("storeOff").hidden = !fstore.on;
   $("autoGetIn").checked = autoGet;
+  if (window.FufAndroid) $("storeHint").textContent = androidStore ? "Pick any folder on the phone or SD card. A network share works too if an app on the phone shows it in Android's folder picker."
+    : "Get the newest Android app to keep this lobby in a folder you choose.";
 }
 async function pickFolder() {
   const d = deskStore();
@@ -3403,12 +3445,11 @@ $("wbSave").addEventListener("click", () => {
       const rel = sdir() + "/whiteboard/" + name;
       if (await fstore.write(rel, new Uint8Array(await b.arrayBuffer()))) {
         sys("Saved the whiteboard to " + fstore.label + " › " + sdir() + " › whiteboard › " + name);
-        if (fstore.kind === "desk") { try { deskStore().reveal(rel); } catch (e) {} }
+        if (canReveal()) { try { deskStore().reveal(rel); } catch (e) {} }
         return;
       }
     }
-    const a = el("a", { href: URL.createObjectURL(b), download: "fufcord-" + name });
-    a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+    saveOut(b, "fufcord-" + name);
   }, "image/png");
 });
 
@@ -4125,9 +4166,7 @@ $("snapBtn").addEventListener("click", () => {
   c.getContext("2d").drawImage(v, 0, 0);
   c.toBlob(blob => {
     if (!blob) return;
-    const a = el("a", { href: URL.createObjectURL(blob), download: "fufcord-" + new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19) + ".png" });
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+    saveOut(blob, "fufcord-" + new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19) + ".png");
   }, "image/png");
 });
 async function floatOnTop() {
