@@ -828,7 +828,7 @@
 "use strict";
 const $ = id => document.getElementById(id);
 const PREFIX = "fufcord-v1-";
-const VERSION = "2.13.0";
+const VERSION = "2.14.0";
 const APK_DOWNLOAD = "https://github.com/cjdanoy/Fufcord/releases/download/android/Fufcord.apk";
 const APP_DOWNLOAD = "https://github.com/cjdanoy/Fufcord/releases/latest/download/Fufcord-Setup.exe";   // keep in step with version.json
 
@@ -1849,7 +1849,7 @@ async function listDevices() {
   try { snd = localStorage.getItem("fc_shareSnd") || "sys"; } catch (e) {}
   const ss = $("shareSnd");
   ss.textContent = "";
-  ss.appendChild(el("option", { value: "sys", text: "Computer sound" }));
+  ss.appendChild(el("option", { value: "sys", text: window.FufAndroid ? "Phone sound" : "Computer sound" }));
   ss.appendChild(el("option", { value: "off", text: "No sound" }));
   devs.filter(d => d.kind === "audioinput" && d.deviceId !== "default" && d.deviceId !== "communications")
     .forEach((d, i) => ss.appendChild(el("option", { value: "in:" + d.deviceId, text: "Input: " + (d.label || "device " + (i + 1)) })));
@@ -4016,9 +4016,87 @@ if (hasSoundHelper()) {
   window.fufDesktop.sysAudio.onEnd(why => { if (sysAudio) { stopSysAudio(); sys("Computer sound stopped" + (why ? " (" + why + ")" : "") + ". Your screen is still being shared; stop and restart the share to bring the sound back."); } });
 }
 
+/* ---------- sharing from the Android app ----------
+   A phone's web view can't capture the screen by itself, so the app does it and hands the page one
+   picture at a time (and the phone's sound in small pieces). Everything here keeps running while
+   Fufcord is in the background, which is the whole point: you share, then switch to another app. */
+const canAndroidScreen = () => !!(window.FufAndroid && typeof window.FufAndroid.screenStart === "function");
+let andScreen = null;
+window.fufScreenCb = (state, w, h, rate) => {
+  const st = andScreen;
+  if (state === "on") { if (st && st.resolve) st.resolve({ w, h, rate: rate || 0 }); return; }
+  if (st && st.resolve) { st.resolve(null); if (state === "denied") sys("Android wouldn't start the screen share."); return; }
+  if (st && screenStream) { sys("Screen sharing was stopped from Android."); stopShare(); }
+};
+async function androidAudioTrack(st, rate) {     // the phone's sound as a normal audio track
+  const ctx = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: rate, latencyHint: "interactive" });
+  const url = URL.createObjectURL(new Blob([PCM_WORKLET], { type: "application/javascript" }));
+  await ctx.audioWorklet.addModule(url);
+  URL.revokeObjectURL(url);
+  const node = new AudioWorkletNode(ctx, "fuf-pcm", { numberOfInputs: 0, numberOfOutputs: 1, outputChannelCount: [2] });
+  const dest = ctx.createMediaStreamDestination();
+  node.connect(dest);
+  if (ctx.state === "suspended") await ctx.resume();
+  st.audio = { ctx, node };
+  (async () => {
+    while (st.run) {
+      try {
+        const b = new Uint8Array(await (await fetch("__screen/audio", { cache: "no-store" })).arrayBuffer());     // the app holds this until there's sound to hand over
+        if (b.byteLength >= 4) node.port.postMessage(b.subarray(0, b.byteLength & ~3));
+        else await new Promise(r => setTimeout(r, 30));
+      } catch (e) { await new Promise(r => setTimeout(r, 300)); }
+    }
+  })();
+  return dest.stream.getAudioTracks()[0];
+}
+async function androidScreenStream() {           // -> a stream of the phone's screen (and sound), or null
+  if (andScreen) return null;                    // already asking
+  const st = { run: true, resolve: null, audio: null };
+  andScreen = st;
+  const got = await new Promise(res => { st.resolve = res; try { window.FufAndroid.screenStart(); } catch (e) { res(null); } });
+  st.resolve = null;
+  if (!got) { st.run = false; if (andScreen === st) andScreen = null; return null; }
+  let track, push;
+  if (window.MediaStreamTrackGenerator && window.VideoFrame) {        // frames go straight in, so it keeps working while the page is hidden
+    track = new MediaStreamTrackGenerator({ kind: "video" });
+    const wr = track.writable.getWriter();
+    push = async bmp => { const f = new VideoFrame(bmp, { timestamp: Math.round(performance.now() * 1000) }); try { await wr.write(f); } finally { f.close(); } };
+  } else {                                                            // older web view: draw onto a canvas and share that
+    const c = document.createElement("canvas"); c.width = got.w || 720; c.height = got.h || 1280;
+    const g = c.getContext("2d");
+    track = c.captureStream(15).getVideoTracks()[0];
+    push = async bmp => { if (c.width !== bmp.width || c.height !== bmp.height) { c.width = bmp.width; c.height = bmp.height; } g.drawImage(bmp, 0, 0); };
+  }
+  (async () => {
+    while (st.run) {
+      try {
+        const blob = await (await fetch("__screen/frame", { cache: "no-store" })).blob();       // the app holds this until the screen changes
+        if (!st.run) break;
+        if (blob.size) { const bmp = await createImageBitmap(blob); try { await push(bmp); } finally { if (bmp.close) bmp.close(); } }
+        else await new Promise(r => setTimeout(r, 50));
+      } catch (e) { await new Promise(r => setTimeout(r, 300)); }
+    }
+    try { track.stop(); } catch (e) {}
+  })();
+  const s = new MediaStream([track]);
+  if (got.rate && ($("shareSnd").value || "sys") !== "off") {
+    try { s.addTrack(await androidAudioTrack(st, got.rate)); sys("Sharing your screen with the phone's sound. Apps that block recording (some music and video apps) stay silent."); }
+    catch (e) { sys("Sharing your screen, but the phone's sound couldn't be started."); }
+  } else sys(got.rate ? "Sharing your screen without sound." : "Sharing your screen. Phone sound isn't available (it needs Android 10 or newer and the mic permission).");
+  return s;
+}
+function androidScreenStop() {
+  const st = andScreen;
+  if (!st) return;
+  andScreen = null; st.run = false;
+  if (st.audio) { try { st.audio.node.disconnect(); st.audio.ctx.close(); } catch (e) {} }
+  try { window.FufAndroid.screenStop(); } catch (e) {}
+}
+
 function modeFps() { return $("modeSel").value === "code" ? 30 : 60; }
 async function toggleShare() {
   if (screenStream) { stopShare(); return; }
+  if (canAndroidScreen()) { const as = await androidScreenStream(); if (as) beginShare(as); return; }
   const grab = withSound => navigator.mediaDevices.getDisplayMedia({
     video: { frameRate: { ideal: modeFps(), max: 60 } },
     audio: withSound ? { echoCancellation: false, noiseSuppression: false, autoGainControl: false } : false
@@ -4052,6 +4130,9 @@ async function toggleShare() {
       } catch (e) { sys("Couldn't open that sound input (" + why(e) + "). Sharing the picture only."); }
     }
   }
+  beginShare(s);
+}
+function beginShare(s) {
   screenStream = s;
   const vt = s.getVideoTracks()[0];
   if (vt) {
@@ -4066,6 +4147,7 @@ async function toggleShare() {
 function stopShare() {
   if (!screenStream) return;
   stopSysAudio();
+  androidScreenStop();
   screenStream.getTracks().forEach(t => t.stop());
   screenStream = null;
   links.forEach(l => { if (l.screen) { try { l.screen.close(); } catch (e) {} l.screen = null; } });
@@ -4311,7 +4393,7 @@ if (window.FufAndroid) {
   window.addEventListener("pagehide", () => android("setInCall", false));
 }
 /* phones and tablets can watch a screen share but can't send one, so hide the controls for it */
-if (!(navigator.mediaDevices && navigator.mediaDevices.getDisplayMedia)) {
+if (!(navigator.mediaDevices && navigator.mediaDevices.getDisplayMedia) && !canAndroidScreen()) {
   $("shareBtn").hidden = true;
   ["shareSnd", "modeSel", "rateSel", "codecSel"].forEach(id => { const l = $(id).closest("label"); if (l) l.hidden = true; });
   document.querySelector("#empty .caption").lastChild.textContent = "When someone shares their screen it shows up here. Pinch to zoom, drag to move around.";

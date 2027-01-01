@@ -11,6 +11,7 @@ import android.database.Cursor;
 import android.graphics.Color;
 import android.media.AudioDeviceInfo;
 import android.media.AudioManager;
+import android.media.projection.MediaProjectionManager;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -26,15 +27,19 @@ import android.view.ViewGroup;
 import android.view.WindowManager;
 import android.webkit.JavascriptInterface;
 import android.webkit.PermissionRequest;
+import android.webkit.ServiceWorkerClient;
+import android.webkit.ServiceWorkerController;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.FrameLayout;
 
+import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileInputStream;
@@ -61,7 +66,9 @@ import org.json.JSONObject;
 public class MainActivity extends Activity {
     static final String APP_URL = "https://cjdanoy.github.io/Fufcord/";
     static final String APP_HOST = "cjdanoy.github.io";
-    static final int REQ_MIC = 7, REQ_NOTIFY = 8, REQ_FILE = 9, REQ_TREE = 10;
+    static final int REQ_MIC = 7, REQ_NOTIFY = 8, REQ_FILE = 9, REQ_TREE = 10, REQ_SCREEN = 11;
+    static final String FRAME_PATH = "/Fufcord/__screen/frame", AUDIO_PATH = "/Fufcord/__screen/audio";
+    private static volatile MainActivity self;
     static final long MAX_READ = 24L * 1024 * 1024;
     static final Pattern SEG = Pattern.compile("^[A-Za-z0-9._~ -]{1,140}$");
 
@@ -82,9 +89,40 @@ public class MainActivity extends Activity {
     private final Map<String, File> saves = new HashMap<String, File>();
     private int saveSeq = 0;
 
+    /** Called by the call service when screen sharing starts, stops or is refused. */
+    static void screenState(final String state, final int w, final int h, final int audioRate) {
+        final MainActivity a = self;
+        if (a == null) return;
+        a.ui.post(new Runnable() { @Override public void run() {
+            try { a.web.evaluateJavascript("window.fufScreenCb&&window.fufScreenCb('" + state + "'," + w + "," + h + "," + audioRate + ")", null); }
+            catch (Exception e) { /* page gone */ }
+        } });
+    }
+
+    /** The page fetches this address to get the next picture of the screen while sharing. */
+    private WebResourceResponse frameResponse(WebResourceRequest r) {
+        Uri u = r == null ? null : r.getUrl();
+        if (u == null || !APP_HOST.equals(u.getHost())) return null;
+        final boolean sound = AUDIO_PATH.equals(u.getPath());
+        if (!sound && !FRAME_PATH.equals(u.getPath())) return null;
+        Map<String, String> head = new HashMap<String, String>();
+        head.put("Cache-Control", "no-store");
+        return new WebResourceResponse(sound ? "application/octet-stream" : "image/jpeg", null, 200, "OK", head, new InputStream() {
+            private ByteArrayInputStream in;
+            private ByteArrayInputStream get() {                 // waits here, off the main thread, for the next picture or bit of sound
+                if (in == null) { byte[] f = sound ? CallService.nextAudio(250) : CallService.nextFrame(1500); in = new ByteArrayInputStream(f == null ? new byte[0] : f); }
+                return in;
+            }
+            @Override public int read() { return get().read(); }
+            @Override public int read(byte[] b, int off, int len) { return get().read(b, off, len); }
+            @Override public int available() { return in == null ? 0 : in.available(); }
+        });
+    }
+
     @Override
     protected void onCreate(Bundle saved) {
         super.onCreate(saved);
+        self = this;
         audio = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
         getWindow().setStatusBarColor(Color.parseColor("#a9cbe6"));
         getWindow().setNavigationBarColor(Color.parseColor("#ead9b0"));
@@ -113,6 +151,9 @@ public class MainActivity extends Activity {
                 try { startActivity(new Intent(Intent.ACTION_VIEW, u)); } catch (Exception e) { /* nothing can open it */ }
                 return true;                                                       // everything else goes to the browser
             }
+
+            @Override
+            public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) { return frameResponse(r); }
 
             @Override
             public void onReceivedError(WebView v, WebResourceRequest r, WebResourceError e) {
@@ -156,6 +197,12 @@ public class MainActivity extends Activity {
                 return true;
             }
         });
+
+        try {                                                   // the page's offline helper must not swallow the screen-picture requests
+            ServiceWorkerController.getInstance().setServiceWorkerClient(new ServiceWorkerClient() {
+                @Override public WebResourceResponse shouldInterceptRequest(WebResourceRequest r) { return frameResponse(r); }
+            });
+        } catch (Throwable t) { /* older WebView */ }
 
         if (saved == null) web.loadUrl(APP_URL); else web.restoreState(saved);
 
@@ -250,6 +297,13 @@ public class MainActivity extends Activity {
                 } else if (data.getData() != null) out = new Uri[]{data.getData()};
             }
             try { cb.onReceiveValue(out); } catch (Exception e) { /* page moved on */ }
+        } else if (req == REQ_SCREEN) {
+            if (res == RESULT_OK && data != null) {
+                try {
+                    Intent svc = new Intent(this, CallService.class).setAction(CallService.ACTION_SCREEN).putExtra("code", res).putExtra("data", data);
+                    startForegroundService(svc);
+                } catch (Exception e) { screenState("denied", 0, 0, 0); }
+            } else screenState("cancelled", 0, 0, 0);
         } else if (req == REQ_TREE) {
             final String id = treePickId;
             treePickId = null;
@@ -628,6 +682,26 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public String version() { return versionName(); }
 
+        /** Share this phone's screen. Android shows its own "start recording?" question first. */
+        @JavascriptInterface
+        public void screenStart() {
+            ui.post(new Runnable() { @Override public void run() {
+                try {
+                    MediaProjectionManager mpm = (MediaProjectionManager) getSystemService(Context.MEDIA_PROJECTION_SERVICE);
+                    startActivityForResult(mpm.createScreenCaptureIntent(), REQ_SCREEN);
+                } catch (Exception e) { screenState("denied", 0, 0, 0); }
+            } });
+        }
+
+        @JavascriptInterface
+        public void screenStop() {
+            ui.post(new Runnable() { @Override public void run() {
+                if (!CallService.projecting) return;
+                try { startService(new Intent(MainActivity.this, CallService.class).setAction(CallService.ACTION_SCREEN_STOP)); }
+                catch (Exception e) { /* service already gone */ }
+            } });
+        }
+
         /** Storage folder requests. The answer comes back to the page as window.fufStoreCb(id, result). */
         @JavascriptInterface
         public void store(final String id, final String op, final String rel, final String data) {
@@ -703,6 +777,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onDestroy() {
         applyInCall(false);
+        if (self == this) self = null;
         io.shutdown();
         if (web != null) { root.removeView(web); web.destroy(); }
         super.onDestroy();
